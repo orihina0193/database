@@ -654,6 +654,7 @@
     let hasAdminPrivilege = false;
     let unsavedChanges = false;
     let editingHeroId = null;
+    let isMockData = false; // サンプルデータ表示中は true（本物のJSONを上書きしないための目印）
 
     // 絞り込みパネルの開閉
     function toggleFilterPanel() {
@@ -725,26 +726,10 @@
       // Apply initial UI visibility of admin elements
       updateAdminUIVisibility();
 
-      // 3. Load Characters from Cloud Repository / or Fallback local mock
-      if (!dbConfig.owner || !dbConfig.repo) {
-        const hostname = window.location.hostname;
-        if (hostname.endsWith('.github.io')) {
-          const matchedOwner = hostname.split('.')[0];
-          const pathnameParts = window.location.pathname.split('/').filter(p => p !== '');
-          if (pathnameParts.length > 0) {
-            dbConfig.owner = matchedOwner;
-            dbConfig.repo = pathnameParts[0];
-            localStorage.setItem(GITHUB_SETTINGS_KEY, JSON.stringify(dbConfig));
-          }
-        }
-      }
-
-      if (dbConfig.owner && dbConfig.repo) {
-        await loadDatabaseFromGitHub();
-      } else {
-        document.getElementById('loading-spinner').classList.add('hidden');
-        loadDefaultFallbackMock();
-      }
+      // 3. Load Characters
+      //    ・閲覧者：同じサイト内のJSONファイルを読む（GitHubのAPIも、ユーザー名も不要）
+      //    ・管理者（トークン設定済み）：最新を確実に見るため GitHub API から読む
+      await loadDatabase();
 
       // Bind dynamic input filters
       document.getElementById('search-box').addEventListener('input', renderCharacters);
@@ -985,8 +970,45 @@
       }
     }
 
+    // データ読み込みの入口
+    async function loadDatabase() {
+      const hasRepo = !!(dbConfig.owner && dbConfig.repo);
+
+      // 管理者（トークンあり）は GitHub から直接読む（保存直後でも最新が見える）
+      if (hasRepo && dbConfig.token) {
+        await loadDatabaseFromGitHub();
+        return;
+      }
+
+      // 閲覧者：サイトと同じ場所にあるJSONを読む
+      const cleanPath = dbConfig.path || 'puzzles_survival_db.json';
+      try {
+        const res = await fetch(`${cleanPath}?nocache=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const parsed = await res.json();
+          if (Array.isArray(parsed)) {
+            rawCharacters = ensureStructuredSkillItems(parsed);
+            isMockData = false;
+            populateSkillItemsFilter();
+            renderCharacters();
+            document.getElementById('loading-spinner').classList.add('hidden');
+            return;
+          }
+        }
+      } catch (_) { /* 次の手段へ */ }
+
+      // 同じ場所に無ければ、設定があるときだけ GitHub API を試す
+      if (hasRepo) {
+        await loadDatabaseFromGitHub();
+      } else {
+        document.getElementById('loading-spinner').classList.add('hidden');
+        loadDefaultFallbackMock();
+      }
+    }
+
     // Recover locally if GitHub unavailable
     function loadDefaultFallbackMock() {
+      isMockData = true;
       rawCharacters = [
         {
           id: 'char_fox',
@@ -1116,6 +1138,7 @@
 
           if (Array.isArray(parsed)) {
             rawCharacters = ensureStructuredSkillItems(parsed);
+            isMockData = false;
           } else {
             loadDefaultFallbackMock();
           }
@@ -1762,11 +1785,7 @@
       updateAdminUIVisibility();
 
       // reload database with new settings
-      if (dbConfig.owner && dbConfig.repo) {
-        await loadDatabaseFromGitHub();
-      } else {
-        loadDefaultFallbackMock();
-      }
+      await loadDatabase();
       alert("設定を適用保存し、データベースを再読み込みしました！");
     }
 
@@ -1995,6 +2014,10 @@
     async function pushToDatabaseGitHub() {
       if (!dbConfig.owner || !dbConfig.repo || !dbConfig.token) {
         alert('エラー： クラウド連動（TokenやOwner、Repo）の設定がされていません。右上ギア⚙からトークンを登録してください。');
+        return;
+      }
+
+      if (isMockData && !confirm('いま表示されているのは「サンプルデータ」です（本物のJSONを読み込めていません）。\nこのまま保存すると、GitHub上のデータがサンプルで上書きされます。\n\n本当に保存しますか？')) {
         return;
       }
 
