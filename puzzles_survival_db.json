@@ -761,27 +761,27 @@
     "element": "冷静型 (青)",
     "rarity": 5,
     "troopType": "シューター",
-    "skillEffect": "シューターHP - / シューターDEF - / シューターATK -",
+    "skillEffect": "シューターHP 750 / シューターDEF 750 / シューターATK 750",
     "skillItems": [
       {
         "itemName": "シューターHP",
-        "itemValue": "-"
+        "itemValue": "750"
       },
       {
         "itemName": "シューターDEF",
-        "itemValue": "-"
+        "itemValue": "750"
       },
       {
         "itemName": "シューターATK",
-        "itemValue": "-"
+        "itemValue": "750"
       }
     ],
-    "weaponName": "",
-    "weaponStats0": "",
-    "weaponStats2": "",
-    "weaponStats4": "",
-    "weaponStats6": "",
-    "weaponStats8": ""
+    "weaponName": "破魔矢",
+    "weaponStats0": "シューターHP +200%",
+    "weaponStats2": "ファイターHP +200%",
+    "weaponStats4": "部隊DEF +100%",
+    "weaponStats6": "ファイターATK +200％,シューターATK +200％",
+    "weaponStats8": "部隊ATK +100％"
   },
   {
     "id": "CUSTOM-1780570703156",
@@ -836,12 +836,12 @@
         "itemValue": "750"
       }
     ],
-    "weaponName": "",
-    "weaponStats0": "",
-    "weaponStats2": "",
-    "weaponStats4": "",
-    "weaponStats6": "",
-    "weaponStats8": ""
+    "weaponName": "ナイトソード",
+    "weaponStats0": "ライダーHP +200％",
+    "weaponStats2": "シューターHP +200%",
+    "weaponStats4": "部隊DEF +100%",
+    "weaponStats6": "シューターATK +200％,ライダーATK +200％",
+    "weaponStats8": "部隊ATK +100％"
   },
   {
     "id": "CUSTOM-1780570373807",
@@ -920,12 +920,12 @@
         "itemValue": "750"
       }
     ],
-    "weaponName": "",
-    "weaponStats0": "",
-    "weaponStats2": "",
-    "weaponStats4": "",
-    "weaponStats6": "",
-    "weaponStats8": ""
+    "weaponName": "ライオットシールド",
+    "weaponStats0": "ファイターHP +200%",
+    "weaponStats2": "ライダーHP +200%",
+    "weaponStats4": "部隊DEF +100%",
+    "weaponStats6": "ライダーATK +200％,ファイターATK +200％",
+    "weaponStats8": "部隊ATK +100％"
   },
   {
     "id": "CUSTOM-1780569989648",
