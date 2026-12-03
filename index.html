@@ -1,362 +1,2324 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ドット絵 背景消し＋ファミコン色</title>
-<style>
-  :root{--blue1:#1c3cb4;--blue2:#000070;--silver:#e8e8f0;--shade:#8890b8}
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:#000;color:#fff;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
-       padding:12px;padding-bottom:40px;max-width:640px;margin-inline:auto}
-  h1{font-size:18px;margin:4px 0 12px;text-align:center;letter-spacing:.08em}
-  .win{background:linear-gradient(180deg,var(--blue1),var(--blue2));border:3px solid var(--silver);
-       border-radius:10px;box-shadow:0 0 0 2px #000, inset 0 0 0 2px var(--shade);padding:12px;margin-bottom:12px}
-  .win h2{font-size:14px;margin:0 0 8px;color:#ffe9a8}
-  label.row{display:block;margin:10px 0 2px;font-size:13px}
-  label.row b{float:right;color:#ffe9a8;font-weight:normal}
-  input[type=range]{width:100%}
-  select,.btn{font:inherit;font-size:15px}
-  select{width:100%;padding:8px;border-radius:6px;border:2px solid var(--silver);background:#000040;color:#fff}
-  .btn{display:block;width:100%;padding:12px;margin-top:8px;border-radius:8px;border:2px solid var(--silver);
-       background:#000040;color:#fff;text-align:center;cursor:pointer}
-  .btn:active{background:#2840c0}
-  .btn.main{background:#2840c0}
-  .chk{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}
-  .chk input{width:20px;height:20px}
-  #file{display:none}
-  .stage{display:flex;justify-content:center;align-items:center;min-height:120px;
-         background:conic-gradient(#222 25%,#333 0 50%,#222 0 75%,#333 0) 0 0/16px 16px;
-         border-radius:6px;padding:8px;overflow:auto}
-  canvas{max-width:100%;height:auto;image-rendering:pixelated}
-  #outC{max-height:460px;width:auto}
-  .pal{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
-  .pal i{width:22px;height:22px;border:1px solid #fff;border-radius:3px;display:block}
-  .hint{font-size:12px;opacity:.8;margin-top:6px;line-height:1.5}
-  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  #msg{font-size:13px;color:#ffe9a8;margin-top:6px;min-height:1.2em}
-</style>
-</head>
-<body>
-<h1>ドット絵 背景消し＋ファミコン色</h1>
-
-<div class="win">
-  <h2>① 絵をえらぶ</h2>
-  <label class="btn main" for="file">画像をアップロード</label>
-  <input type="file" id="file" accept="image/*">
-  <div class="hint">AIが描いたドット絵や、iPhoneで切り抜いた透明PNGが使えます。丸いフレームや単色の背景は自動で消えます。</div>
-  <div id="msg"></div>
-</div>
-
-<div class="win">
-  <h2>② 設定</h2>
-  <label class="row">色の数（ファミコンの色から選ぶ）<b id="vK">16</b></label>
-  <input type="range" id="colors" min="6" max="32" step="1" value="16">
-  <div class="chk"><input type="checkbox" id="rmbg" checked><label for="rmbg">背景を消す（自動）</label></div>
-  <div class="chk"><input type="checkbox" id="holes" checked><label for="holes">キャラのすき間に残る青い所も消す</label></div>
-  <div class="hint" style="margin-top:2px">青い服や青いマークまで消えるときは、これをオフにしてください。</div>
-  <div class="chk"><input type="checkbox" id="fc" checked><label for="fc">ファミコンの色にする</label></div>
-  <div class="chk"><input type="checkbox" id="denoise" checked><label for="denoise">ざらつきを消す（色のまとまりをきれいに）</label></div>
-</div>
-
-<div class="win">
-  <h2>③ できあがり</h2>
-  <div class="stage"><canvas id="outC"></canvas></div>
-  <div class="pal" id="pal"></div>
-  <label class="row">保存サイズ（小さくすると軽くなる）</label>
-  <select id="size">
-    <option value="1">そのまま</option>
-    <option value="0.5">半分</option>
-    <option value="0.333333">3分の1</option>
-    <option value="0.25" selected>4分の1</option>
-    <option value="0.166667">6分の1</option>
-  </select>
-  <div class="hint" id="sizeInfo"></div>
-  <div class="two">
-    <button class="btn main" id="share">写真アプリに保存</button>
-    <button class="btn" id="dl">ファイルに保存</button>
-  </div>
-  <button class="btn" id="cmp">元の色と見比べる</button>
-  <div class="hint" id="shareHint">「写真アプリに保存」を押すと出てくる一覧から「画像を保存」を選んでください。</div>
-  <img id="lp" alt="" style="display:none;max-width:100%;margin-top:8px;image-rendering:pixelated;background:#333">
-  <div class="hint" id="info"></div>
-</div>
-
-<script>
-const NES_HEX=["3C3C3C","7C7C7C","0000FC","0000BC","4428BC","940084","A80020","A81000","881400","503000","007800","006800","005800","004058","000000",
-"BCBCBC","0078F8","0058F8","6844FC","D800CC","E40058","F83800","E45C10","AC7C00","00B800","00A800","00A844","008888",
-"F8F8F8","3CBCFC","6888FC","9878F8","F878F8","F85898","F87858","FCA044","F8B800","B8F818","58D854","58F898","00E8D8","787878",
-"FCFCFC","A4E4FC","B8B8F8","D8B8F8","F8B8F8","F8A4C0","F0D0B0","FCE0A8","F8D878","D8F878","B8F8B8","B8F8D8","00FCFC","F8D8F8"];
-const NES=NES_HEX.map(h=>[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]);
-const $=id=>document.getElementById(id);
-let srcImg=null, resultBlob=null, resultCanvas=null, origCanvas=null, showOrig=false;
-
-const dist=(a,b)=>{const dr=a[0]-b[0],dg=a[1]-b[1],db=a[2]-b[2];return .30*dr*dr+.59*dg*dg+.11*db*db;};
-function nearestIdx(r,g,b,pal){
-  let bi=0,bd=1e18;
-  for(let i=0;i<pal.length;i++){const p=pal[i],dr=r-p[0],dg=g-p[1],db=b-p[2],d=.30*dr*dr+.59*dg*dg+.11*db*db;if(d<bd){bd=d;bi=i;}}
-  return bi;
-}
-
-// つながった塊に番号をふる（mask=1の部分）
-function label(mask,w,h,eight){
-  const N=w*h, lab=new Int32Array(N), q=new Int32Array(N), comps=[];
-  for(let s=0;s<N;s++){
-    if(!mask[s]||lab[s]) continue;
-    const id=comps.length+1; let qs=0,qe=0; q[qe++]=s; lab[s]=id;
-    let area=0,x0=w,x1=0,y0=h,y1=0;
-    while(qs<qe){
-      const i=q[qs++], x=i%w, y=(i/w)|0; area++;
-      if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
-      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-        if(!dx&&!dy) continue; if(!eight&&dx&&dy) continue;
-        const nx=x+dx, ny=y+dy; if(nx<0||ny<0||nx>=w||ny>=h) continue;
-        const j=ny*w+nx; if(mask[j]&&!lab[j]){ lab[j]=id; q[qe++]=j; }
-      }
-    }
-    comps.push({id,area,x0,x1,y0,y1});
-  }
-  return {lab,comps};
-}
-
-function hsvAt(d,i){
-  const r=d[i*4]/255,g=d[i*4+1]/255,b=d[i*4+2]/255, mx=Math.max(r,g,b), mn=Math.min(r,g,b), c=mx-mn;
-  const s=mx?c/mx:0; let hh=0;
-  if(c>0){ if(mx===r) hh=((g-b)/c+6)%6; else if(mx===g) hh=(b-r)/c+2; else hh=(r-g)/c+4; hh*=60; }
-  return [hh,s,mx];
-}
-function removeBackground(d,w,h,fg,holes){
-  const N=w*h;
-  // 1) 四隅の色に近い部分を、外側からつながる範囲だけ消す
-  const cs=[0,w-1,(h-1)*w,N-1]; const base=[0,0,0];
-  cs.forEach(i=>{base[0]+=d[i*4]/4;base[1]+=d[i*4+1]/4;base[2]+=d[i*4+2]/4;});
-  const close=i=>dist([d[i*4],d[i*4+1],d[i*4+2]],base)<=1600;
-  const seen=new Uint8Array(N), st=[], outside=new Uint8Array(N);
-  const push=i=>{ if(!seen[i]){ seen[i]=1; if(close(i)) st.push(i); } };
-  for(let x=0;x<w;x++){push(x);push((h-1)*w+x);}
-  for(let y=0;y<h;y++){push(y*w);push(y*w+w-1);}
-  while(st.length){
-    const i=st.pop(); fg[i]=0; outside[i]=1; const x=i%w,y=(i/w)|0;
-    if(x>0)push(i-1); if(x<w-1)push(i+1); if(y>0)push(i-w); if(y<h-1)push(i+w);
-  }
-  // 2) 大きな青い背景（丸いフレームの中など）を消す
-  const blue=new Uint8Array(N);
-  for(let i=0;i<N;i++){
-    if(!fg[i]) continue;
-    const [hh,sat,v]=hsvAt(d,i);
-    if(sat>0.22&&v>0.45&&hh>=185&&hh<=240) blue[i]=1;
-  }
-  const bl=label(blue,w,h,false);
-  let big=0; bl.comps.forEach(c=>{ if(c.area>big) big=c.area; });
-  if(big>=0.08*N){
-    const minA=Math.max(1500,0.001*N), rem=new Uint8Array(N);
-    let sr=0,sg=0,sb=0,sn=0;
-    for(let i=0;i<N;i++){ const l=bl.lab[i]; if(l&&bl.comps[l-1].area>=minA){ rem[i]=1; sr+=d[i*4]; sg+=d[i*4+1]; sb+=d[i*4+2]; sn++; } }
-    // キャラのすき間にのぞく小さな青い穴（背景と同じ青で、ぎっしりつまった塊）も消す
-    if(holes){
-      const bgc=[sr/sn,sg/sn,sb/sn], acc=bl.comps.map(()=>[0,0,0]);
-      for(let i=0;i<N;i++){ const l=bl.lab[i]; if(l){ const a=acc[l-1]; a[0]+=d[i*4]; a[1]+=d[i*4+1]; a[2]+=d[i*4+2]; } }
-      const smallOK=bl.comps.map((c,k)=>{
-        if(c.area>=minA||c.area<12) return false;
-        const m=[acc[k][0]/c.area,acc[k][1]/c.area,acc[k][2]/c.area];
-        const fill=c.area/((c.x1-c.x0+1)*(c.y1-c.y0+1));
-        return dist(m,bgc)<=2500&&fill>=0.45;
-      });
-      for(let i=0;i<N;i++){ const l=bl.lab[i]; if(l&&smallOK[l-1]) rem[i]=1; }
-    }
-    // 縁のにじみも消す（3ドットぶん広げる）
-    for(let it=0;it<3;it++){
-      const nx=rem.slice();
-      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-        const i=y*w+x; if(rem[i]) continue;
-        if((x>0&&rem[i-1])||(x<w-1&&rem[i+1])||(y>0&&rem[i-w])||(y<h-1&&rem[i+w])) nx[i]=1;
-      }
-      rem.set(nx);
-    }
-    // 背景のうすい水色の線（格子もよう）も、背景からつながっている所は消す
-    const q=[]; for(let i=0;i<N;i++) if(rem[i]) q.push(i);
-    while(q.length){
-      const i=q.pop(), x=i%w, y=(i/w)|0;
-      const tryp=j=>{ if(!rem[j]&&fg[j]){ const [hh,sat,v]=hsvAt(d,j); if(sat>0.06&&v>0.55&&hh>=180&&hh<=250){ rem[j]=1; q.push(j); } } };
-      if(x>0)tryp(i-1); if(x<w-1)tryp(i+1); if(y>0)tryp(i-w); if(y<h-1)tryp(i+w);
-    }
-    for(let i=0;i<N;i++) if(rem[i]) fg[i]=0;
-  }
-  // 2.5) 丸い枠の線を消す（四方向とも、端から最初に出てくる線がうすい＝丸い枠がある）
-  const firstRun=(get,len)=>{ let i=0; while(i<len&&!get(i)) i++; let j=i; while(j<len&&get(j)) j++; return (i<len&&j<len)?(j-i):-1; };
-  const rl=[firstRun(k=>fg[(h>>1)*w+k],w), firstRun(k=>fg[(h>>1)*w+(w-1-k)],w), firstRun(k=>fg[k*w+(w>>1)],h), firstRun(k=>fg[(h-1-k)*w+(w>>1)],h)];
-  if(rl.every(v=>v>0&&v<0.05*Math.min(w,h))){
-    const D=Math.ceil(Math.max(...rl)*1.5), depth=new Int16Array(N).fill(-1), q2=[];
-    for(let i=0;i<N;i++){
-      if(!fg[i]) continue; const x=i%w,y=(i/w)|0;
-      if((x>0&&outside[i-1])||(x<w-1&&outside[i+1])||(y>0&&outside[i-w])||(y<h-1&&outside[i+w])){ depth[i]=0; q2.push(i); }
-    }
-    for(let qi=0;qi<q2.length;qi++){
-      const i=q2[qi]; fg[i]=0; if(depth[i]>=D) continue; const x=i%w,y=(i/w)|0;
-      const tr=j=>{ if(depth[j]<0&&fg[j]){ const [,,v]=hsvAt(d,j); if(v<0.4){ depth[j]=depth[i]+1; q2.push(j); } } };
-      if(x>0)tr(i-1); if(x<w-1)tr(i+1); if(y>0)tr(i-w); if(y<h-1)tr(i+w);
-    }
-  }
-  // 3) 丸い枠の線など、画像いっぱいに広がる細い塊を消す／小さなゴミも消す
-  const fl=label(fg,w,h,true); let maxA=0; fl.comps.forEach(c=>{ if(c.area>maxA) maxA=c.area; });
-  const minKeep=Math.max(300,0.0002*N), drop=new Uint8Array(fl.comps.length+1);
-  fl.comps.forEach(c=>{
-    const ring=(c.x1-c.x0+1>=0.9*w)&&(c.y1-c.y0+1>=0.9*h)&&(c.area<maxA||c.area<0.25*(c.x1-c.x0+1)*(c.y1-c.y0+1));
-    if(c.area<minKeep||ring) drop[c.id]=1;
-  });
-  for(let i=0;i<N;i++) if(fg[i]&&drop[fl.lab[i]]) fg[i]=0;
-}
-
-function pickNES(samples,K){
-  const cnt=new Array(NES.length).fill(0);
-  for(let i=0;i<samples.length;i+=3) cnt[nearestIdx(samples[i],samples[i+1],samples[i+2],NES)]++;
-  let first=0; cnt.forEach((c,i)=>{ if(c>cnt[first]) first=i; });
-  const chosen=[first];
-  while(chosen.length<K){
-    let best=-1,bs=0;
-    for(let i=0;i<NES.length;i++){
-      if(chosen.includes(i)||!cnt[i]) continue;
-      let dm=1e18; for(const j of chosen){ const e=dist(NES[i],NES[j]); if(e<dm) dm=e; }
-      const s=Math.sqrt(cnt[i])*Math.sqrt(dm); if(s>bs){bs=s;best=i;}
-    }
-    if(best<0) break; chosen.push(best);
-  }
-  return chosen.map(i=>NES[i]);
-}
-
-function process(){
-  if(!srcImg) return;
-  const K=+$('colors').value;
-  let w=srcImg.naturalWidth, h=srcImg.naturalHeight; const sc=Math.min(1,1400/Math.max(w,h));
-  w=Math.round(w*sc); h=Math.round(h*sc);
-  const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
-  const cx=cv.getContext('2d',{willReadFrequently:true}); cx.drawImage(srcImg,0,0,w,h);
-  const data=cx.getImageData(0,0,w,h).data, N=w*h;
-  const fg=new Uint8Array(N); let tr=0;
-  for(let i=0;i<N;i++){ if(data[i*4+3]>=128) fg[i]=1; else tr++; }
-  const hasAlpha=tr>0.02*N;
-  // 背景消し用に、透明部分は白と合成した色で見る
-  let msg='';
-  if(hasAlpha){ msg='透明な背景の画像でした。そのまま使います。'; }
-  else if($('rmbg').checked){ removeBackground(data,w,h,fg,$('holes').checked); msg='背景を消しました。'; }
-  // 範囲を切り出す
-  let x0=w,x1=-1,y0=h,y1=-1;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++) if(fg[y*w+x]){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
-  if(x1<0){ $('msg').textContent='キャラが見つかりませんでした。「背景を消す」をオフにして試してください。'; return; }
-  const pad=2; x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(w-1,x1+pad); y1=Math.min(h-1,y1+pad);
-  const cw=x1-x0+1, ch=y1-y0+1;
-
-  // 色を決める
-  let pal=null; const lab=new Int16Array(cw*ch).fill(-1);
-  const useFC=$('fc').checked;
-  const R=new Uint8Array(cw*ch),G=new Uint8Array(cw*ch),B=new Uint8Array(cw*ch);
-  const samples=[];
-  for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
-    const si=(y+y0)*w+(x+x0), o=y*cw+x;
-    if(!fg[si]) continue;
-    R[o]=data[si*4]; G[o]=data[si*4+1]; B[o]=data[si*4+2];
-    if(((x*7+y*13)%7)===0) samples.push(R[o],G[o],B[o]);
-  }
-  if(useFC){
-    pal=pickNES(samples,K);
-    for(let o=0;o<cw*ch;o++){
-      const si=((o/cw|0)+y0)*w+(o%cw+x0); if(fg[si]) lab[o]=nearestIdx(R[o],G[o],B[o],pal);
-    }
-    if($('denoise').checked){
-      const prev=lab.slice(), cnt=new Int16Array(pal.length);
-      for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
-        const o=y*cw+x; if(prev[o]<0) continue;
-        cnt.fill(0);
-        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-          const nx=x+dx,ny=y+dy; if(nx<0||ny<0||nx>=cw||ny>=ch) continue;
-          const l=prev[ny*cw+nx]; if(l>=0) cnt[l]++;
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>英雄・軍団スキルデータベース | ARCANA_DB Viewer & Editor</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['DotGothic16', 'Inter', 'Noto Sans JP', 'sans-serif'],
+          }
         }
-        let b=prev[o]; for(let k=0;k<pal.length;k++) if(cnt[k]>cnt[b]) b=k;
-        lab[o]=b;
       }
     }
-  }
-  const out=document.createElement('canvas'); out.width=cw; out.height=ch;
-  const ox=out.getContext('2d'), img=ox.createImageData(cw,ch);
-  for(let o=0;o<cw*ch;o++){
-    const si=((o/cw|0)+y0)*w+(o%cw+x0); if(!fg[si]) continue;
-    const q=o*4;
-    if(useFC){ const c=pal[lab[o]]; img.data[q]=c[0]; img.data[q+1]=c[1]; img.data[q+2]=c[2]; }
-    else{ img.data[q]=R[o]; img.data[q+1]=G[o]; img.data[q+2]=B[o]; }
-    img.data[q+3]=255;
-  }
-  ox.putImageData(img,0,0);
-  resultCanvas=out; updateBlob();
-  // 元の絵（同じ範囲）
-  const oc=document.createElement('canvas'); oc.width=cw; oc.height=ch;
-  oc.getContext('2d').drawImage(cv,x0,y0,cw,ch,0,0,cw,ch); origCanvas=oc;
-  $('msg').textContent=msg;
-  $('pal').innerHTML=useFC?pal.map(c=>`<i style="background:rgb(${c[0]},${c[1]},${c[2]})"></i>`).join(''):'';
-  $('info').textContent=`${cw}×${ch}ピクセル`;
-  draw();
-}
-// 小さくするとき：各ブロックでいちばん多い色を選ぶ（にじまず、ドットがくっきり残る）
-function shrink(src,f){
-  const w=Math.max(1,Math.round(src.width*f)), h=Math.max(1,Math.round(src.height*f));
-  if(f>=1){ const c=document.createElement('canvas'); c.width=src.width; c.height=src.height; c.getContext('2d').drawImage(src,0,0); return c; }
-  const sd=src.getContext('2d').getImageData(0,0,src.width,src.height).data, sw=src.width;
-  const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'), img=x.createImageData(w,h);
-  for(let y=0;y<h;y++){
-    const sy0=Math.floor(y/f), sy1=Math.min(src.height,Math.max(sy0+1,Math.floor((y+1)/f)));
-    for(let xx=0;xx<w;xx++){
-      const sx0=Math.floor(xx/f), sx1=Math.min(sw,Math.max(sx0+1,Math.floor((xx+1)/f)));
-      const m=new Map(); let opaque=0,total=0;
-      for(let yy=sy0;yy<sy1;yy++)for(let x2=sx0;x2<sx1;x2++){
-        const i=(yy*sw+x2)*4; total++;
-        if(sd[i+3]<128) continue; opaque++;
-        const k=(sd[i]<<16)|(sd[i+1]<<8)|sd[i+2]; m.set(k,(m.get(k)||0)+1);
-      }
-      if(opaque*2<total||!opaque) continue;
-      let bk=0,bc=0; m.forEach((c2,k)=>{ if(c2>bc){bc=c2;bk=k;} });
-      const o=(y*w+xx)*4; img.data[o]=bk>>16; img.data[o+1]=(bk>>8)&255; img.data[o+2]=bk&255; img.data[o+3]=255;
+  </script>
+  <style>
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
     }
-  }
-  x.putImageData(img,0,0); return c;
-}
-function updateBlob(){
-  resultBlob=null; if(!resultCanvas) return;
-  const c=shrink(resultCanvas,+$('size').value), w=c.width, h=c.height;
-  c.toBlob(b=>{ resultBlob=b; $('sizeInfo').textContent=`保存される大きさ：${w}×${h}ピクセル（約${Math.max(1,Math.round(b.size/1024))}KB）`; },'image/png');
-}
-function draw(){
-  if(!resultCanvas) return;
-  const c=$('outC'); c.width=resultCanvas.width; c.height=resultCanvas.height;
-  const x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height);
-  if(showOrig){
-    // 元の色のまま、背景だけ消した状態で見せる
-    x.drawImage(origCanvas,0,0); x.globalCompositeOperation='destination-in'; x.drawImage(resultCanvas,0,0);
-  }else x.drawImage(resultCanvas,0,0);
-}
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* スマホで入力欄にフォーカスした時の自動ズーム防止（iOSは16px未満だと拡大される） */
+    @media (max-width: 767px) {
+      input, select, textarea {
+        font-size: 16px !important;
+      }
+    }
 
-$('file').addEventListener('change',e=>{
-  const f=e.target.files[0]; if(!f) return;
-  const img=new Image(); img.onload=()=>{ srcImg=img; showOrig=false; $('cmp').textContent='元の色と見比べる'; process(); };
-  img.src=URL.createObjectURL(f);
-});
-$('size').addEventListener('change',updateBlob);
-$('colors').addEventListener('input',()=>{ $('vK').textContent=$('colors').value; process(); });
-['rmbg','holes','fc','denoise'].forEach(id=>$(id).addEventListener('change',process));
-$('cmp').addEventListener('click',()=>{ showOrig=!showOrig; $('cmp').textContent=showOrig?'ファミコン色に戻す':'元の色と見比べる'; draw(); });
-$('share').addEventListener('click',async()=>{
-  if(!resultBlob) { $('shareHint').textContent='少し待ってからもう一度押してください。'; return; }
-  const f=new File([resultBlob],'fc-color.png',{type:'image/png'});
-  try{
-    if(navigator.canShare&&navigator.canShare({files:[f]})){ await navigator.share({files:[f]}); return; }
-  }catch(e){ if(e&&e.name==='AbortError') return; }
-  // 共有が使えないときは、画像を表示して長押しで保存してもらう
-  const lp=$('lp'); lp.src=URL.createObjectURL(resultBlob); lp.style.display='block';
-  $('shareHint').textContent='下の画像を長押しして「写真に追加」を選んでください。';
-});
-$('dl').addEventListener('click',()=>{
-  if(!resultBlob) return;
-  const a=document.createElement('a'); a.href=URL.createObjectURL(resultBlob); a.download='fc-color.png';
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-});
-</script>
+    /* ===== FF風テーマ（ファミコン版）===== */
+    * { -webkit-font-smoothing:none; font-smooth:never; text-rendering:optimizeSpeed; border-radius:0 !important; }
+    .animate-spin { border-radius:50% !important; }
+    html, body, button, input, select, textarea { font-family:'DotGothic16','MS Gothic',monospace !important; }
+    body { background:#000 !important; color:#fff; font-size:16px; }
+    .text-xs, .text-sm, .text-base, .text-lg, .text-xl, [class*="text-["] { font-size:16px !important; line-height:1.45 !important; }
+    h1, h2, h3, h4, .font-black, .font-bold, .font-extrabold, .font-semibold, .font-medium { font-weight:normal !important; letter-spacing:0 !important; }
+
+    /* 大きい窓：銀色の枠（外から 濃灰→灰→白→灰→濃灰）と、丸みのある角。色は本物の画面から取りました */
+    .ff-win, .ffw, header > div, #filter-panel, #empty-state, #error-box, footer > div {
+      background:linear-gradient(#2901b9, #2004a7) !important;
+      border:2px solid #fafafa !important; border-radius:7px !important; color:#fff;
+      box-shadow:0 0 0 1px #b5b5b5, 0 0 0 2px #565656, inset 0 0 0 1px #979797, inset 0 0 0 2px #737373 !important;
+    }
+    /* 小さい部品：ボタン・入力欄など（枠は細め）*/
+    #search-box, #sort-select, #filter-toggle-btn, .element-pill, .troop-pill, .cat-pill,
+    #mode-btn-heroes, #mode-btn-weapons, #creator-modal-trigger, header button {
+      background:#2901b9 !important; color:#fff !important;
+      border:2px solid #fafafa !important; border-radius:5px !important;
+      box-shadow:0 0 0 1px #565656, inset 0 0 0 1px #979797 !important;
+    }
+    .ff-win { margin:3px; }
+    .ff-card { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; cursor:pointer; }
+    .ff-left { display:flex; align-items:center; gap:8px; min-width:0; }
+    .ff-name { line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ff-card:hover .ff-name::before { content:'\261E'; margin-right:4px; color:#f8d878; animation:ffblink 1s steps(2) infinite; }
+    @keyframes ffblink { 50% { opacity:.2; } }
+    .ff-troop { flex:none; color:#c8c8d8; }
+    .ff-noimg { width:100px; height:112px; display:flex; align-items:center; justify-content:center; font-size:28px; color:#7878d8; }
+    .ff-win [class*="text-slate"] { color:#fff !important; }
+    .ff-win [class*="text-slate-4"], .ff-win [class*="text-slate-5"] { color:#c8c8d8 !important; }
+    .ff-win .bg-slate-50, .ff-win .bg-rose-50 { background:rgba(0,0,20,.28) !important; border-color:transparent !important; }
+
+    /* 上部：ヘッダー */
+    header { background:#000 !important; border:none !important; box-shadow:none !important; }
+    header > div { height:38px !important; margin:6px auto; width:calc(100% - 22px); }
+    header .bg-indigo-600\/95, header h1 span, header p { display:none !important; }
+    header h1::before { content:'\261E'; margin-right:6px; color:#f8d878; }
+    header button { margin:2px 4px; padding:0 8px !important; }
+    header button svg { display:none; }
+
+    /* 検索まわり */
+    #search-bar { background:#000 !important; border:none !important; }
+    #search-bar svg { display:none; }
+    #search-box, #sort-select, #filter-toggle-btn { margin:4px 4px; }
+    #search-box { padding-left:10px !important; height:36px; }
+    #search-box::placeholder { color:#9888e8; }
+    #filter-toggle-btn { padding:0 12px !important; height:36px; }
+    #filter-toggle-btn span { color:#fff !important; }
+    #filter-badge { background:#f8d878 !important; color:#000 !important; }
+    #filter-panel { padding:10px 12px !important; margin:12px 4px 6px; }
+    #filter-panel [class*="text-slate"] { color:#c8c8d8 !important; }
+    #skill-trigger-banner { background:#1a0090 !important; border:none !important; }
+    #skill-trigger-banner [class*="text-slate"] { color:#fff !important; }
+    .element-pill, .troop-pill, .cat-pill { margin:4px 6px 4px 4px; padding:0 10px !important; }
+    .element-pill.bg-indigo-600, .troop-pill.bg-indigo-600, .cat-pill.bg-indigo-600 { color:#f8d878 !important; }
+    .element-pill.bg-indigo-600::before, .troop-pill.bg-indigo-600::before, .cat-pill.bg-indigo-600::before {
+      content:'\261E'; margin-right:4px; animation:ffblink 1s steps(2) infinite;
+    }
+    #mode-switch { background:transparent !important; border:none !important; padding:0 !important; gap:8px; }
+    #mode-btn-heroes, #mode-btn-weapons { margin:4px; padding:0 12px !important; }
+    #mode-btn-heroes.bg-white, #mode-btn-weapons.bg-white { color:#f8d878 !important; }
+    #mode-btn-heroes.bg-white::before, #mode-btn-weapons.bg-white::before { content:'\261E'; margin-right:4px; }
+    #creator-modal-trigger { margin:4px; }
+    #empty-state *, #error-box * { color:#fff !important; }
+    footer { background:#000 !important; border:none !important; height:auto !important; padding:6px 0; }
+    footer > div { width:calc(100% - 22px); margin:6px auto; padding:4px 10px; }
+    footer > div > span.flex { display:none !important; }
+    footer [class*="text-slate"] { color:#fff !important; }
+    #character-grid { padding:4px 4px; }
+
+
+    /* ===== ステータス画面 ===== */
+    #details-modal { padding:8px; }
+    #ff-status { width:100%; max-width:440px; max-height:100%; overflow-y:auto; padding:6px 4px 10px; display:flex; flex-direction:column; gap:12px; }
+    #ff-status .ffw { margin:3px; padding:10px 12px; }
+    .ff-top { display:flex; gap:12px; align-items:flex-start; }
+    .ff-sprite { flex:none; width:137px; height:154px; background:#000; border:2px solid #fafafa; box-shadow:0 0 0 1px #565656; border-radius:5px !important; overflow:hidden; }
+    .ff-sprite img { width:137px; height:154px; image-rendering:pixelated; display:block; }
+    .ff-info { min-width:0; flex:1; }
+    .ff-title { font-size:16px; margin:0 0 8px; padding-bottom:4px; border-bottom:2px dotted #7878d8; word-break:break-all; }
+    .ff-line { display:flex; gap:8px; margin:3px 0; flex-wrap:wrap; }
+    .ff-label { color:#f8d878; min-width:4.8em; }
+    .ff-stars { color:#f8d878; }
+    #detail-element-badge { background:none !important; border:none !important; padding:0 !important; color:#fff !important; font-size:16px !important; letter-spacing:0 !important; text-transform:none; }
+    .ff-head { color:#f8d878; margin-bottom:6px; padding-bottom:4px; border-bottom:2px dotted #7878d8; }
+    .ff-skills { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+    .ff-skills > div { background:rgba(0,0,20,.35) !important; border:none !important; box-shadow:none !important; padding:6px 8px !important; }
+    .ff-skills span { color:#fff !important; }
+    .ff-skills span:first-child { color:#c8c8d8 !important; font-size:16px !important; }
+    .ff-agg { margin-top:8px; color:#787878 !important; font-size:16px !important; font-style:normal !important; text-align:left !important; word-break:break-all; }
+    .ff-wname { margin-bottom:4px; }
+    .ff-row { display:flex; justify-content:space-between; gap:10px; padding:4px 0; border-bottom:2px dotted #4838c8; }
+    .ff-row > span:first-child { color:#c8c8d8; flex:none; }
+    .ff-row > span:last-child { text-align:right; word-break:break-all; }
+    .ff-max > span:first-child { color:#f8d878; }
+    .ff-close { align-self:center; margin:4px 0; padding:6px 22px; background:#2901b9; color:#fff; font-size:16px; border:2px solid #fafafa; border-radius:5px !important; box-shadow:0 0 0 1px #565656, inset 0 0 0 1px #979797; cursor:pointer; }
+    .ff-close:active { color:#f8d878; }
+
+
+    /* ===== ログイン・設定・登録・スキル選択 の窓 ===== */
+    #login-modal > div.absolute, #config-modal > div.absolute, #creator-modal > div.absolute, #skill-modal-overlay > div.absolute {
+      background:rgba(0,0,0,.85) !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
+    #login-modal > div.relative, #config-modal > div.relative, #creator-modal > div.relative, #skill-modal-card {
+      background:linear-gradient(#2901b9, #2004a7) !important; border:2px solid #fafafa !important; border-radius:7px !important; color:#fff !important;
+      box-shadow:0 0 0 1px #b5b5b5, 0 0 0 2px #565656, inset 0 0 0 1px #979797, inset 0 0 0 2px #737373 !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) :is([class*="bg-"], [class*="from-"]):not(.absolute):not(button):not(.relative.z-10):not(#skill-modal-card) { background:rgba(0,0,20,.3) !important; background-image:none !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) [class*="border"] { border-color:#4838c8 !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) [class*="text-"] { color:#fff !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) :is([class*="text-slate-4"], [class*="text-slate-5"], [class*="text-slate-3"]) { color:#c8c8d8 !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) :is([class*="text-indigo"], [class*="text-rose"], [class*="text-amber"], [class*="text-emerald"]) { color:#f8d878 !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) :is(input, select, textarea) {
+      background:#000 !important; color:#fff !important; border:2px solid #fafafa !important; border-radius:5px !important; box-shadow:0 0 0 1px #565656 !important; outline:none !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) :is(input, textarea)::placeholder { color:#7068c8 !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) :is(input, select, textarea):focus { border-color:#f8d878 !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) button {
+      background:#2901b9 !important; color:#fff !important; border:2px solid #fafafa !important; border-radius:5px !important;
+      box-shadow:0 0 0 1px #565656, inset 0 0 0 1px #979797 !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) button:active,
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) button[class*="bg-indigo-6"] { color:#f8d878 !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) button[class*="bg-indigo-6"]::before { content:'\261E'; margin-right:4px; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) :is(svg, i[data-lucide]) { display:none !important; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) button:has(> svg:only-child, > i[data-lucide]:only-child)::after { content:'\00d7'; }
+    :is(#login-modal, #config-modal, #creator-modal, #skill-modal-overlay) h3 { color:#f8d878 !important; }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans selection:bg-indigo-500 selection:text-white">
+
+  <!-- ヘッダー（スリム化） -->
+  <header class="bg-slate-900 text-white shadow-md border-b border-indigo-500/20 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="p-1.5 bg-indigo-600/95 rounded-lg flex items-center justify-center shrink-0">
+          <i data-lucide="database" class="w-4 h-4 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-black tracking-wider text-white uppercase flex items-center gap-1.5">
+            ARCANA_DB
+            <span class="hidden sm:inline bg-indigo-500/20 text-[#38bdf8] text-[9px] font-mono tracking-widest px-2 py-0.5 rounded-full border border-indigo-500/30">MAX STATUS</span>
+          </h1>
+          <p class="hidden sm:block text-[9px] text-slate-400 font-mono tracking-widest uppercase leading-none">
+            Puzzles & Survival Alliance Database
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div id="unsaved-changes-badge" class="hidden px-2 py-1 rounded-lg text-[10px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 items-center gap-1 animate-pulse shrink-0">
+          <span class="w-1.5 h-1.5 bg-amber-400 rounded-full"></span>
+          <span>未保存</span>
+        </div>
+
+        <button
+          id="global-save-btn"
+          onclick="pushToDatabaseGitHub()"
+          class="hidden px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white border-none rounded-lg text-[11px] font-black tracking-wider transition-all cursor-pointer items-center gap-1 shrink-0"
+        >
+          <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
+          <span>保存</span>
+        </button>
+
+        <button id="ff-sound-btn" type="button" onclick="ffToggleSound()" class="px-2 py-1 text-[10px] cursor-pointer shrink-0">♪</button>
+        <div id="admin-session-box" class="flex items-center gap-1">
+          <button
+            id="admin-status-trigger"
+            onclick="toggleAdminStatusAction()"
+            class="px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-700 hover:bg-slate-800 text-slate-300 transition-all cursor-pointer flex items-center gap-1"
+          >
+            <i data-lucide="key" class="w-3.5 h-3.5 text-indigo-400"></i>
+            <span id="admin-status-text">管理者ログイン</span>
+          </button>
+        </div>
+
+        <button
+          id="github-config-trigger"
+          onclick="openConfigModal()"
+          class="hidden p-1.5 rounded-lg text-slate-400 hover:text-white bg-slate-800 border border-slate-700 cursor-pointer"
+          title="GitHub接続設定 / 暗号キー設定"
+        >
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 検索バー（固定は1行のみ） -->
+  <div id="search-bar" class="bg-white border-b border-slate-200 sticky top-12 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2">
+      <div class="flex items-center gap-2">
+        <div class="relative flex-grow">
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400"></i>
+          </span>
+          <input
+            id="search-box"
+            type="text"
+            placeholder="名前・スキル・ウェポンで検索..."
+            class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all font-semibold text-slate-800"
+          />
+        </div>
+        <button
+          id="filter-toggle-btn"
+          onclick="toggleFilterPanel()"
+          class="relative shrink-0 px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer flex items-center gap-1.5"
+        >
+          <i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-500"></i>
+          <span>絞り込み</span>
+          <span id="filter-badge" class="hidden min-w-[16px] h-4 px-1 rounded-full bg-indigo-600 text-white text-[9px] font-black items-center justify-center">0</span>
+        </button>
+      </div>
+
+      <!-- 折りたたみ式 絞り込みパネル -->
+      <div id="filter-panel" class="hidden mt-2 pt-2 border-t border-slate-100 space-y-3 max-h-[60vh] overflow-y-auto">
+
+        <!-- 属性 -->
+        <div>
+          <div class="text-[10px] font-bold text-slate-400 mb-1">属性</div>
+          <div id="element-filters-container" class="flex flex-wrap items-center gap-1.5">
+            <button onclick="setElementFilter('all')" class="element-pill bg-indigo-600 text-white border-indigo-600 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer" data-element="all">すべて</button>
+            <button onclick="setElementFilter('衝動型 (赤)')" class="element-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-element="衝動型 (赤)">赤</button>
+            <button onclick="setElementFilter('冷静型 (青)')" class="element-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-element="冷静型 (青)">青</button>
+            <button onclick="setElementFilter('狂乱型 (紫)')" class="element-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-element="狂乱型 (紫)">紫</button>
+            <button onclick="setElementFilter('慎重型 (黄)')" class="element-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-element="慎重型 (黄)">黄</button>
+            <button onclick="setElementFilter('勇敢型 (緑)')" class="element-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-element="勇敢型 (緑)">緑</button>
+          </div>
+        </div>
+
+        <!-- 兵種 -->
+        <div>
+          <div class="text-[10px] font-bold text-slate-400 mb-1">兵種</div>
+          <div id="troop-filters-container" class="flex flex-wrap items-center gap-1.5">
+            <button onclick="setTroopFilter('all')" class="troop-pill bg-indigo-600 text-white border-indigo-600 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer" data-troop="all">すべて</button>
+            <button onclick="setTroopFilter('ファイター')" class="troop-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-troop="ファイター">ファイター</button>
+            <button onclick="setTroopFilter('ライダー')" class="troop-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-troop="ライダー">ライダー</button>
+            <button onclick="setTroopFilter('シューター')" class="troop-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-troop="シューター">シューター</button>
+            <button onclick="setTroopFilter('内政')" class="troop-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-troop="内政">内政</button>
+          </div>
+        </div>
+
+        <!-- 効果カテゴリ -->
+        <div>
+          <div class="text-[10px] font-bold text-slate-400 mb-1">効果カテゴリ</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="setSkillCategory('all')" id="cat-pill-all" class="cat-pill bg-indigo-600 text-white border-indigo-600 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer" data-category="all">指定なし</button>
+            <button onclick="setSkillCategory('troop')" id="cat-pill-troop" class="cat-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-category="troop">部隊・ギャザー</button>
+            <button onclick="setSkillCategory('fighter')" id="cat-pill-fighter" class="cat-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-category="fighter">ファイター</button>
+            <button onclick="setSkillCategory('shooter')" id="cat-pill-shooter" class="cat-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-category="shooter">シューター</button>
+            <button onclick="setSkillCategory('rider')" id="cat-pill-rider" class="cat-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-category="rider">ライダー</button>
+            <button onclick="setSkillCategory('special')" id="cat-pill-special" class="cat-pill bg-white border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-bold border hover:bg-slate-50 text-slate-700 transition-all cursor-pointer" data-category="special">固有・特殊</button>
+          </div>
+        </div>
+
+        <!-- 現在の効果項目（コンパクト） -->
+        <div id="skill-trigger-banner" class="flex items-center justify-between gap-2 px-3 py-2 bg-indigo-50/50 border border-indigo-100 rounded-xl">
+          <div class="text-[11px] min-w-0 truncate">
+            <span class="font-bold text-slate-500" id="trigger-banner-cat-label">全体フィルター</span>
+            <span class="mx-1 text-slate-300">|</span>
+            <span class="font-extrabold text-slate-800" id="trigger-banner-item-label">指定なし (全効果を読み込み中)</span>
+          </div>
+          <div id="trigger-banner-btn-wrapper" class="flex items-center shrink-0"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 表示切替・並び順・新規登録（固定しない1行） -->
+  <div class="max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-3 flex items-center justify-between gap-2">
+    <div id="mode-switch" class="flex bg-slate-100 p-0.5 rounded-lg shrink-0 border border-slate-200/50">
+      <button id="mode-btn-heroes" onclick="setDisplayMode('heroes')" class="px-3 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer bg-white text-indigo-700 shadow-3xs">英雄</button>
+      <button id="mode-btn-weapons" onclick="setDisplayMode('weapons')" class="px-3 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer text-slate-500 hover:text-slate-800">武器</button>
+    </div>
+
+    <div class="flex items-center gap-2 min-w-0">
+      <select
+        id="sort-select"
+        class="bg-slate-50 border border-slate-200 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-700 cursor-pointer focus:outline-none focus:bg-white"
+      >
+        <option value="id">登録順</option>
+        <option value="rarity">レア度順</option>
+        <option value="name">五十音順</option>
+      </select>
+      <button
+        id="creator-modal-trigger"
+        onclick="openHeroCreator(null)"
+        class="hidden px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-black shadow-sm cursor-pointer items-center gap-1 whitespace-nowrap"
+      >
+        <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+        <span>新規登録</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4">
+    <!-- ローディングスピナー -->
+    <div id="loading-spinner" class="py-24 text-center flex flex-col items-center justify-center gap-3">
+      <div class="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+      <p class="text-xs text-slate-400 font-bold tracking-widest font-mono uppercase animate-pulse">データベース取得中...</p>
+    </div>
+
+    <!-- 読込失敗エラー -->
+    <div id="error-box" class="hidden py-8 max-w-md mx-auto bg-red-50 border border-red-200 p-6 rounded-2xl text-center space-y-4">
+      <i data-lucide="alert-triangle" class="w-10 h-10 text-red-500 mx-auto"></i>
+      <h3 class="text-sm font-bold text-slate-800">データベースの同期・読み込み失敗</h3>
+      <p class="text-xs text-slate-600 leading-relaxed" id="error-message">
+        指定された場所にファイルが存在しないか、接続エラーが発生しました。
+      </p>
+    </div>
+
+    <!-- 検索結果が空の時の表示 -->
+    <div id="empty-state" class="hidden py-20 text-center max-w-md mx-auto bg-white border border-dashed border-slate-200 p-8 rounded-2xl">
+      <i data-lucide="info" class="w-8 h-8 text-slate-400 mx-auto mb-3"></i>
+      <h4 class="text-xs font-bold text-slate-700">該当するキャラクターがみつかりません</h4>
+      <p class="text-[11px] text-slate-500 mt-1">フィルター項目、検索ワードをお確かめください。</p>
+    </div>
+
+    <!-- キャラクターグリッド -->
+    <div id="character-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5"></div>
+  </main>
+
+  <!-- フッター -->
+  <footer class="bg-white border-t border-slate-200 h-14 shrink-0 z-10 flex items-center">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+      <span id="footer-count">表示中: 0 体 / 総登録数: 0 体</span>
+      <span class="flex items-center gap-1">
+        <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
+        <span>ARCANA_DB Dynamic Engine</span>
+      </span>
+    </div>
+  </footer>
+
+  <!-- 1. 詳細表示（FFステータス画面風） -->
+  <div id="details-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center">
+    <div class="absolute inset-0" style="background:rgba(0,0,0,.85)" onclick="closeDetails()"></div>
+    <div id="ff-status" class="relative z-10">
+      <div id="drawer-header" class="ffw ff-top">
+        <div class="ff-info">
+          <h2 id="detail-name" class="ff-title"></h2>
+          <div class="ff-line"><span class="ff-label">ぞくせい</span><span id="detail-element-badge"></span></div>
+          <div class="ff-line"><span class="ff-label">へいしゅ</span><span id="detail-troop-type"></span></div>
+          <div class="ff-line"><span class="ff-label">レア</span><span id="detail-stars" class="ff-stars"></span></div>
+        </div>
+      </div>
+
+      <div class="ffw ff-block">
+        <div class="ff-head">ぐんだんスキル</div>
+        <div id="detail-skill-items" class="ff-skills"></div>
+        <p id="detail-skill-aggregated" class="ff-agg"></p>
+      </div>
+
+      <div id="drawer-weapon-section" class="ffw ff-block">
+        <div class="ff-head">せんぞくウェポン</div>
+        <div class="ff-wname"><span id="detail-weapon-name"></span></div>
+        <div class="ff-row"><span>+0</span><span id="detail-weapon-tier-0"></span></div>
+        <div class="ff-row"><span>+2</span><span id="detail-weapon-tier-2"></span></div>
+        <div class="ff-row"><span>+4</span><span id="detail-weapon-tier-4"></span></div>
+        <div class="ff-row"><span>+6</span><span id="detail-weapon-tier-6"></span></div>
+        <div class="ff-row ff-max"><span>+8 改造MAX</span><span id="detail-weapon-tier-8"></span></div>
+      </div>
+
+      <button type="button" onclick="closeDetails()" class="ff-close">&#9758; とじる</button>
+    </div>
+  </div>
+
+  <!-- 2. 管理者ログインモーダル -->
+  <div id="login-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-xs" onclick="closeLoginModal()"></div>
+    <div class="relative z-10 w-full max-w-xs bg-white border border-slate-200 rounded-2xl p-5 shadow-2xl text-slate-800">
+      <div class="flex justify-between items-center mb-3 pb-2 border-b border-indigo-50">
+        <h3 class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+          <i data-lucide="key" class="w-4 h-4 text-indigo-500"></i>
+          管理者ログイン
+        </h3>
+        <button onclick="closeLoginModal()" class="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-4">
+        <p class="text-[10px] text-slate-400 leading-normal">
+          設定されている4桁の暗号キー（PIN）を入力してください。
+        </p>
+        <div class="flex justify-center">
+          <input
+            id="login-pin-input"
+            type="password"
+            maxLength="16"
+            placeholder="PIN"
+            class="w-32 px-3 py-2 text-center text-lg font-mono font-black border border-slate-200 focus:border-indigo-500 rounded-lg focus:outline-none"
+            onkeydown="if(event.key === 'Enter') submitAdminLogin()"
+          />
+        </div>
+        <div class="flex gap-2 pt-2 border-t border-slate-50">
+          <button onclick="closeLoginModal()" class="flex-1 py-1.5 border border-slate-200 rounded-xl text-slate-500 text-[10px] font-bold hover:bg-slate-50 cursor-pointer">
+            キャンセル
+          </button>
+          <button onclick="submitAdminLogin()" class="flex-1 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[10px] font-bold cursor-pointer">
+            認証する
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. GitHub 設定モーダル -->
+  <div id="config-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-xs" onclick="closeConfigModal()"></div>
+    <div class="relative z-10 w-full max-w-md bg-white border border-slate-200 rounded-2xl p-5 shadow-2l flex flex-col max-h-[85vh]">
+      <!-- Header -->
+      <div class="flex justify-between items-center mb-4 pb-2.5 border-b border-indigo-50">
+        <div class="flex items-center gap-2">
+          <i data-lucide="github" class="w-5 h-5 text-indigo-600"></i>
+          <span class="text-sm font-bold text-slate-800">GitHub クラウド同期設定</span>
+        </div>
+        <button onclick="closeConfigModal()" class="p-1 rounded-lg hover:bg-slate-50 text-slate-400 hover:text-slate-700 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Scrollable Form Body -->
+      <div class="overflow-y-auto space-y-4 pr-1">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold text-slate-500">ユーザー名 / Owner *</label>
+            <input id="cfg-owner" type="text" placeholder="例: github_user" class="w-full mt-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 font-semibold focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold text-slate-500">リポジトリ名 / Repo *</label>
+            <input id="cfg-repo" type="text" placeholder="例: puzzles_db" class="w-full mt-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 font-semibold focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[10px] font-bold text-slate-500">ブランチ名 / Branch</label>
+            <input id="cfg-branch" type="text" placeholder="main" class="w-full mt-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 font-semibold focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="text-[10px] font-bold text-slate-500">ファイル名 / Path</label>
+            <input id="cfg-path" type="text" placeholder="puzzles_survival_db.json" class="w-full mt-1 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 font-semibold focus:outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 pt-2.5">
+          <label class="text-[10px] font-bold text-slate-500 block mb-1">管理者暗号キー（PIN・４桁）</label>
+          <input id="cfg-admin-key" type="text" maxLength="4" placeholder="1234" class="w-20 px-2 py-1.5 text-center text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 focus:outline-none" />
+          <p class="text-[9px] text-slate-400 mt-1 leading-normal">
+            このキーを設定しておくと、一般閲覧者から保護されます。あなたがこの端末でログインするための数字です。
+          </p>
+        </div>
+
+        <div class="border-t border-slate-100 pt-2.5 space-y-1.5">
+          <div class="flex justify-between items-baseline">
+            <label class="text-[10px] font-bold text-indigo-600">パーソナルアクセストークン / PAT (管理者用)</label>
+            <span class="text-[9px] text-slate-400">※閲覧専用は空欄で可</span>
+          </div>
+          <input id="cfg-token" type="password" placeholder="ghp_..." class="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono focus:outline-none" />
+          <p class="text-[9px] text-slate-400 leading-normal">
+            GitHub上のデータを直接新規追加・編集・削除してコミット保存するために必要です。スコープ <strong>"repo"</strong> を付与した Classic Token を指定してください。
+          </p>
+        </div>
+
+        <!-- 接続テストログ表示 -->
+        <div id="cfg-test-result" class="hidden p-3 rounded-lg text-[11px] leading-relaxed border"></div>
+      </div>
+
+      <!-- Footer Action -->
+      <div class="pt-4 border-t border-indigo-50 flex justify-between gap-1.5">
+        <button id="cfg-btn-test" onclick="testGitHubConnectionCfg()" class="px-3.5 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer">
+          接続テスト
+        </button>
+        <div class="flex gap-2">
+          <button onclick="closeConfigModal()" class="px-3.5 py-2 border border-slate-200 rounded-xl text-xs text-slate-500 font-bold hover:bg-slate-50 cursor-pointer">
+            閉じる
+          </button>
+          <button onclick="saveConfigModalSettings()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer">
+            適用保存
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 英雄 登録・編集モーダル -->
+  <div id="creator-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-xs" onclick="closeHeroCreator()"></div>
+    <div class="relative z-10 w-full max-w-xl bg-white border border-slate-200 rounded-2xl p-5 shadow-2xl flex flex-col max-h-[90vh]">
+      <!-- Header -->
+      <div class="flex justify-between items-center mb-4 pb-2 border-b border-slate-100">
+        <h3 id="creator-title" class="text-sm font-black text-slate-800 flex items-center gap-1.5">
+          <i data-lucide="user-plus" class="w-4 h-4 text-indigo-500"></i>
+          英雄データの新規登録
+        </h3>
+        <button onclick="closeHeroCreator()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Body Form -->
+      <div class="overflow-y-auto space-y-4 pr-1 text-xs text-slate-700">
+        <!-- 基礎 -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-1">
+            <label class="font-bold text-slate-600 block mb-0.5">英雄の名前 *</label>
+            <input id="c-name" type="text" placeholder="例: マリオ" class="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 focus:outline-none focus:bg-white text-slate-800 font-bold" />
+          </div>
+          <div>
+            <label class="font-bold text-slate-600">属性 *</label>
+            <select id="c-element" class="w-full mt-1 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200">
+              <option value="衝動型 (赤)">衝動型 (赤)</option>
+              <option value="冷静型 (青)">冷静型 (青)</option>
+              <option value="狂乱型 (紫)">狂乱型 (紫)</option>
+              <option value="慎重型 (黄)">慎重型 (黄)</option>
+              <option value="勇敢型 (緑)">勇敢型 (緑)</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-bold text-slate-600">レア度 (★) *</label>
+            <select id="c-rarity" class="w-full mt-1 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-200 font-bold text-amber-500">
+              <option value="5" class="text-amber-500">★★★★★ (5星)以上</option>
+              <option value="4" class="text-amber-500">★★★★ (4星)</option>
+              <option value="3" class="text-amber-500">★★★ (3星)</option>
+              <option value="2" class="text-amber-500">★★ (2星)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 兵種 -->
+        <div class="pt-2 border-t border-slate-100 flex gap-4">
+          <div class="flex-grow">
+            <label class="font-bold text-slate-600 block mb-1">兵種 *</label>
+            <select id="c-troop-type" class="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 font-bold text-slate-700">
+              <option value="ファイター">ファイター</option>
+              <option value="シューター">シューター</option>
+              <option value="ライダー">ライダー</option>
+              <option value="内政">内政</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 4大軍団効果項目詳細 -->
+        <div class="p-3 bg-indigo-50/10 border border-indigo-100/60 rounded-xl space-y-3">
+          <div class="text-[10px] uppercase font-bold text-indigo-700 flex items-center gap-1">
+            <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+            <span>軍団スキル効果詳細（4つ）</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <!-- 段階1 -->
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold block mb-0.5">段階1: 効果項目 / 増減値</label>
+              <div class="grid grid-cols-10 gap-1.5">
+                <div class="col-span-7 flex flex-col gap-1.5">
+                  <select id="c-s1-select" onchange="toggleCustomSkillInput(1)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] font-bold text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"></select>
+                  <input id="c-s1-n" type="text" placeholder="手動でその他項目を入力..." class="hidden px-2 py-1 bg-indigo-50 border border-indigo-200 rounded text-[11px] font-bold text-slate-800" />
+                </div>
+                <input id="c-s1-v" type="text" placeholder="+10%" class="col-span-3 h-8 px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] font-mono text-right" />
+              </div>
+            </div>
+            <!-- 段階2 -->
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold block mb-0.5">段階2: 効果項目 / 増減値</label>
+              <div class="grid grid-cols-10 gap-1.5">
+                <div class="col-span-7 flex flex-col gap-1.5">
+                  <select id="c-s2-select" onchange="toggleCustomSkillInput(2)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] font-bold text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"></select>
+                  <input id="c-s2-n" type="text" placeholder="手動でその他項目を入力..." class="hidden px-2 py-1 bg-indigo-50 border border-indigo-200 rounded text-[11px] font-bold text-slate-800" />
+                </div>
+                <input id="c-s2-v" type="text" placeholder="値" class="col-span-3 h-8 px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] font-mono text-right" />
+              </div>
+            </div>
+            <!-- 段階3 -->
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold block mb-0.5">段階3: 効果項目 / 増減値</label>
+              <div class="grid grid-cols-10 gap-1.5">
+                <div class="col-span-7 flex flex-col gap-1.5">
+                  <select id="c-s3-select" onchange="toggleCustomSkillInput(3)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] font-bold text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"></select>
+                  <input id="c-s3-n" type="text" placeholder="手動でその他項目を入力..." class="hidden px-2 py-1 bg-indigo-50 border border-indigo-200 rounded text-[11px] font-bold text-slate-800" />
+                </div>
+                <input id="c-s3-v" type="text" placeholder="値" class="col-span-3 h-8 px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] font-mono text-right" />
+              </div>
+            </div>
+            <!-- 段階4 -->
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold block mb-0.5">段階4: 効果項目 / 増減値</label>
+              <div class="grid grid-cols-10 gap-1.5">
+                <div class="col-span-7 flex flex-col gap-1.5">
+                  <select id="c-s4-select" onchange="toggleCustomSkillInput(4)" class="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] font-bold text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"></select>
+                  <input id="c-s4-n" type="text" placeholder="手動でその他項目を入力..." class="hidden px-2 py-1 bg-indigo-50 border border-indigo-200 rounded text-[11px] font-bold text-slate-800" />
+                </div>
+                <input id="c-s4-v" type="text" placeholder="値" class="col-span-3 h-8 px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] font-mono text-right" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 武器 -->
+        <div class="p-3 bg-rose-50/10 border border-rose-100/60 rounded-xl space-y-2.5">
+          <div class="text-[10px] uppercase font-bold text-rose-700 flex items-center gap-1">
+            <i data-lucide="sword" class="w-3.5 h-3.5"></i>
+            <span>専属ウェポンデータ</span>
+          </div>
+          <div>
+            <label class="font-bold text-slate-600 block mb-1">ウェポン名</label>
+            <input id="c-weapon" type="text" placeholder="未設定（空欄で専属なし）" oninput="handleWeaponNameInput()" class="w-full px-3 py-2 rounded-lg bg-white border border-slate-200" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold block">＋0 クラス時効果</label>
+              <input id="c-w0" type="text" placeholder="効果（例：全兵種攻撃力 +5%）" class="w-full mt-0.5 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px]" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold block">＋2 クラス時効果</label>
+              <input id="c-w2" type="text" placeholder="効果" class="w-full mt-0.5 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px]" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold block">＋4 クラス時効果</label>
+              <input id="c-w4" type="text" placeholder="効果" class="w-full mt-0.5 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px]" />
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 font-semibold block">＋6 クラス時効果</label>
+              <input id="c-w6" type="text" placeholder="効果" class="w-full mt-0.5 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px]" />
+            </div>
+          </div>
+          <div class="mt-1">
+            <label class="text-[10px] text-rose-700 font-black block">＋8 改造MAX強化時効果</label>
+            <textarea id="c-w8" rows="1." class="w-full mt-0.5 px-2.5 py-1.5 bg-white border border-rose-200 rounded-lg text-xs leading-relaxed font-semibold focus:outline-rose-500" placeholder="MAX +8 効果の詳細"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Action -->
+      <div class="pt-3 border-t border-slate-100 flex justify-end gap-2.5">
+        <button onclick="closeHeroCreator()" class="px-3.5 py-1.5 border border-slate-200 rounded-xl text-slate-500 font-bold cursor-pointer">
+          キャンセル
+        </button>
+        <button onclick="saveHeroCreatorData()" class="px-5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md cursor-pointer">
+          メモリへ保存
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 効果項目名の入力候補用 Datalist -->
+  <datalist id="skill-item-names-datalist"></datalist>
+
+  <!-- 5. 進捗進行中オーバーレイ -->
+  <div id="progress-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl p-6 border border-slate-100 shadow-2xl flex flex-col items-center gap-4 text-center">
+      <div class="w-14 h-14 bg-emerald-50 rounded-2xl flex items-center justify-center text-emerald-600 shadow-2xs">
+        <i data-lucide="cloud-lightning" class="w-8 h-8 animate-bounce"></i>
+      </div>
+      <div class="space-y-1.5">
+        <h4 id="progress-title" class="text-sm font-black text-slate-800">GitHub へコミット保存中...</h4>
+        <p id="progress-desc" class="text-[11px] text-slate-500 max-w-xs leading-relaxed">
+          データをシリアライズし、リポジトリに変更をプッシュ（PUT）しています。
+        </p>
+      </div>
+      <!-- リアルタイムログ -->
+      <div id="progress-logs" class="w-full h-24 overflow-y-auto bg-slate-50 border border-slate-200 rounded-xl p-3 text-[9px] font-mono text-left text-slate-600 space-y-1.5 leading-normal">
+      </div>
+      <!-- クライマックスインジケータ -->
+      <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+        <div id="progress-bar-inner" class="bg-emerald-500 h-full w-12 rounded-full transition-all duration-300"></div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- JS制御システム -->
+  <script>
+    // ===== FF風ドット絵（兵種 × 属性色）=====
+    const SPRITES = {};
+
+    // ===== 効果音（ファイル不要：矩形波でピッ）=====
+    let ffPulse25 = null;
+    const FFSound = (() => {
+      let ctx = null;
+      let on = true;
+      try { on = localStorage.getItem('ff_sound') !== 'off'; } catch (_) {}
+      function ac() {
+        if (!ctx) {
+          const C = window.AudioContext || window.webkitAudioContext;
+          if (!C) return null;
+          ctx = new C();
+        }
+        if (ctx.state === 'suspended') ctx.resume();
+        return ctx;
+      }
+      function tone(freq, start, dur, vol) {
+        const c = ac(); if (!c) return;
+        const t0 = c.currentTime + start;
+        const o = c.createOscillator(), g = c.createGain();
+        if (!ffPulse25) {
+          const N = 32, re = new Float32Array(N), im = new Float32Array(N);
+          for (let n = 1; n < N; n++) re[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * 0.25);
+          ffPulse25 = c.createPeriodicWave(re, im);
+        }
+        o.setPeriodicWave(ffPulse25);
+        o.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(vol || 0.06, t0 + 0.004);
+        g.gain.setValueAtTime(vol || 0.06, t0 + dur - 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(c.destination);
+        o.start(t0); o.stop(t0 + dur + 0.02);
+      }
+      return {
+        // 録音から測った音：4音が約4/3倍ずつ上がっていく（パルス幅25%）
+        ok() { if (on) { tone(1715, 0, 0.046, 0.05); tone(2275, 0.048, 0.038, 0.05); tone(3025, 0.088, 0.038, 0.05); tone(3994, 0.128, 0.07, 0.05); } },
+        isOn() { return on; },
+        toggle() { on = !on; try { localStorage.setItem('ff_sound', on ? 'on' : 'off'); } catch (_) {} return on; }
+      };
+    })();
+    function ffSoundLabel() {
+      const b = document.getElementById('ff-sound-btn');
+      if (b) b.textContent = FFSound.isOn() ? '♪あり' : '♪なし';
+    }
+    function ffToggleSound() {
+      const on = FFSound.toggle();
+      ffSoundLabel();
+      if (on) FFSound.ok();
+    }
+    document.addEventListener('DOMContentLoaded', ffSoundLabel);
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest('button, select, .ff-card');
+      if (!t || t.id === 'ff-sound-btn') return;
+      FFSound.ok();
+    }, true);
+
+    function spriteHtml(char) {
+      const troop = (char.troopType || '').trim();
+      const m = (char.element || '').match(/\(([^)]+)\)/);
+      const attr = m ? m[1] : '';
+      const src = SPRITES[troop] && SPRITES[troop][attr];
+      return src ? `<img src="${src}" alt="${troop}">` : '<div class="ff-noimg">？</div>';
+    }
+  </script>
+  <script>
+    // State
+    let rawCharacters = [];
+    let currentElementFilter = 'all';
+    let currentTroopFilter = 'all';
+    let selectedSkillCategory = 'all';
+    let selectedSkillItem = 'all';
+    let isSkillChipsExpanded = false;
+    let currentDisplayMode = 'heroes';
+    let dbConfig = {
+      owner: '',
+      repo: '',
+      branch: 'main',
+      path: 'puzzles_survival_db.json',
+      token: '',
+      adminKey: '1234'
+    };
+    let hasAdminPrivilege = false;
+    let unsavedChanges = false;
+    let editingHeroId = null;
+    let isMockData = false; // サンプルデータ表示中は true（本物のJSONを上書きしないための目印）
+
+    // 絞り込みパネルの開閉
+    function toggleFilterPanel() {
+      document.getElementById('filter-panel').classList.toggle('hidden');
+    }
+
+    // 絞り込み中の件数バッジ
+    function updateFilterBadge() {
+      const badge = document.getElementById('filter-badge');
+      if (!badge) return;
+      const n = [
+        currentElementFilter !== 'all',
+        currentTroopFilter !== 'all',
+        selectedSkillCategory !== 'all',
+        selectedSkillItem !== 'all'
+      ].filter(Boolean).length;
+      badge.innerText = n;
+      badge.classList.toggle('hidden', n === 0);
+      badge.classList.toggle('flex', n > 0);
+    }
+
+    function setDisplayMode(mode) {
+      currentDisplayMode = mode;
+
+      const btnHeroes = document.getElementById('mode-btn-heroes');
+      const btnWeapons = document.getElementById('mode-btn-weapons');
+
+      if (btnHeroes && btnWeapons) {
+        if (mode === 'heroes') {
+          btnHeroes.className = 'px-3 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer bg-white text-indigo-700 shadow-3xs';
+          btnWeapons.className = 'px-3 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer text-slate-500 hover:text-slate-800';
+        } else {
+          btnHeroes.className = 'px-3 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer text-slate-500 hover:text-slate-800';
+          btnWeapons.className = 'px-3 py-1 rounded-md text-[11px] font-black transition-all cursor-pointer bg-white text-indigo-700 shadow-3xs';
+        }
+      }
+
+      renderCharacters();
+    }
+
+    // Local Storage Keys
+    const GITHUB_SETTINGS_KEY = 'character_database_github_settings';
+
+    // Initialization
+    async function init() {
+      // 1. Recover Cloud Configuration
+      const savedConfig = localStorage.getItem(GITHUB_SETTINGS_KEY);
+      if (savedConfig) {
+        try {
+          const parsed = JSON.parse(savedConfig);
+          dbConfig = { ...dbConfig, ...parsed };
+        } catch (_) {}
+      }
+
+      // 2. Hydrate from session admin check (or query params)
+      const query = new URLSearchParams(window.location.search);
+      const urlKey = query.get('key');
+      if (urlKey && urlKey === dbConfig.adminKey) {
+        hasAdminPrivilege = true;
+        // Strip out query parameter clean URL state
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else {
+        const sessionAuth = sessionStorage.getItem('arcana_db_auth_session');
+        if (sessionAuth === dbConfig.adminKey) {
+          hasAdminPrivilege = true;
+        }
+      }
+
+      // Apply initial UI visibility of admin elements
+      updateAdminUIVisibility();
+
+      // 3. Load Characters
+      //    ・閲覧者：同じサイト内のJSONファイルを読む（GitHubのAPIも、ユーザー名も不要）
+      //    ・管理者（トークン設定済み）：最新を確実に見るため GitHub API から読む
+      await loadDatabase();
+
+      // Bind dynamic input filters
+      document.getElementById('search-box').addEventListener('input', renderCharacters);
+      document.getElementById('sort-select').addEventListener('change', renderCharacters);
+
+      // Initialize interactive chips
+      setSkillCategory('all');
+    }
+
+    // カテゴリ選択の切り替え
+    function setSkillCategory(cat) {
+      selectedSkillCategory = cat;
+      selectedSkillItem = 'all'; // カテゴリ変更時は項目選択を初期化
+
+      // ALLカテゴリピルのデザイン更新
+      document.querySelectorAll('.cat-pill').forEach(btn => {
+        if (btn.getAttribute('data-category') === cat) {
+          btn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+          btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-200');
+        } else {
+          btn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
+          btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+        }
+      });
+
+      // 選択カテゴリにあてはまる個別ステータスをバナーに反映
+      renderSkillChips();
+
+      // 'all' 以外が選ばれたら自動的にモーダルを浮かび上がらせる
+      if (cat !== 'all') {
+        openSkillModal();
+      } else {
+        // 再描画
+        renderCharacters();
+      }
+    }
+
+    // 上部のフィルターバナー情報及びボタンを動的描画
+    function renderSkillChips() {
+      const bannerCatLabel = document.getElementById('trigger-banner-cat-label');
+      const bannerItemLabel = document.getElementById('trigger-banner-item-label');
+      const bannerBtnWrapper = document.getElementById('trigger-banner-btn-wrapper');
+
+      if (!bannerCatLabel || !bannerItemLabel || !bannerBtnWrapper) return;
+
+      const catMap = {
+        'all': '全体フィルター',
+        'troop': '部隊・ギャザー',
+        'fighter': 'ファイター',
+        'shooter': 'シューター',
+        'rider': 'ライダー',
+        'special': '固有・特殊効果'
+      };
+
+      bannerCatLabel.innerText = catMap[selectedSkillCategory] || '全体フィルター';
+
+      if (selectedSkillItem === 'all') {
+        bannerItemLabel.innerText = '指定なし (全効果を読み込み中)';
+      } else {
+        bannerItemLabel.innerText = selectedSkillItem;
+      }
+
+      bannerBtnWrapper.innerHTML = '';
+      if (selectedSkillCategory !== 'all') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = openSkillModal;
+        btn.className = 'px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white hover:text-white border-none text-[11px] font-extrabold rounded-lg transition-all shadow-3xs cursor-pointer flex items-center gap-1 shrink-0';
+        btn.innerHTML = '<i data-lucide="sparkles" class="w-3 h-3 text-indigo-200"></i><span>効果項目を絞り込む</span>';
+        bannerBtnWrapper.appendChild(btn);
+        // Re-initialize lucide icons inside the dynamic button
+        if (typeof lucide !== 'undefined') {
+          lucide.createIcons();
+        }
+      } else {
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'text-[10px] text-slate-400 font-bold font-mono';
+        infoDiv.innerText = 'カテゴリを選ぶと詳細を絞り込めます';
+        bannerBtnWrapper.appendChild(infoDiv);
+      }
+    }
+
+    // 個別ステータス項目の選択
+    function setSkillItem(itemName) {
+      if (selectedSkillItem === itemName) {
+        selectedSkillItem = 'all'; // すでに選択中ならトグルで解除
+      } else {
+        selectedSkillItem = itemName;
+      }
+      renderSkillChips(); // バナー（アクティブ状態）を更新
+      renderCharacters(); // リストを絞り込んで再描画
+    }
+
+    // モーダル操作用のカスタムハンドラ
+    function openSkillModal() {
+      const overlay = document.getElementById('skill-modal-overlay');
+      const card = document.getElementById('skill-modal-card');
+      if (!overlay || !card) return;
+
+      overlay.classList.remove('hidden');
+      setTimeout(() => {
+        card.classList.remove('scale-95', 'opacity-0', 'translate-y-4');
+        card.classList.add('scale-100', 'opacity-100', 'translate-y-0');
+      }, 20);
+
+      // モーダル内のカテゴリ表記ラベル更新
+      const catLabel = document.getElementById('skill-modal-category-label');
+      if (catLabel) {
+        const catMap = {
+          'troop': '部隊・ギャザー',
+          'fighter': 'ファイター',
+          'shooter': 'シューター',
+          'rider': 'ライダー',
+          'special': '固有・特殊効果'
+        };
+        catLabel.innerText = `カテゴリ: ${catMap[selectedSkillCategory] || 'すべて'}`;
+      }
+
+      // 簡易検索表示切り替え
+      const searchWrap = document.getElementById('skill-modal-search-wrapper');
+      const searchInput = document.getElementById('skill-modal-search-input');
+      if (searchWrap && searchInput) {
+        if (selectedSkillCategory === 'special') {
+          searchWrap.classList.remove('hidden');
+          searchInput.value = '';
+        } else {
+          searchWrap.classList.add('hidden');
+        }
+      }
+
+      renderModalSkillChips();
+    }
+
+    function closeSkillModal() {
+      const overlay = document.getElementById('skill-modal-overlay');
+      const card = document.getElementById('skill-modal-card');
+      if (!overlay || !card) return;
+
+      card.classList.remove('scale-100', 'opacity-100', 'translate-y-0');
+      card.classList.add('scale-95', 'opacity-0', 'translate-y-4');
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+      }, 150);
+    }
+
+    function renderModalSkillChips() {
+      const grid = document.getElementById('skill-modal-chips-grid');
+      const searchInput = document.getElementById('skill-modal-search-input');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      const groupMap = {
+        'all': [],
+        'troop': ['部隊ATK', '部隊DEF', '部隊HP', '部隊規模', 'ギャザー規模', 'ギャザー部隊ATK'],
+        'fighter': ['ファイターATK', 'ファイターDEF', 'ファイターHP'],
+        'shooter': ['シューターATK', 'シューターDEF', 'シューターHP'],
+        'rider': ['ライダーATK', 'ライダーDEF', 'ライダーHP']
+      };
+
+      let itemsToShow = [];
+      if (selectedSkillCategory === 'all') {
+        itemsToShow = [
+          '部隊ATK', '部隊DEF', '部隊HP', '部隊規模',
+          'ファイターATK', 'シューターATK', 'ライダーATK'
+        ];
+      } else if (selectedSkillCategory === 'special') {
+        const DEFAULT_SKILL_ITEM_NAMES = [
+          '部隊ATK', '部隊DEF', '部隊HP', 'ファイターATK', 'ファイターDEF', 'ファイターHP',
+          'ライダーATK', 'ライダーDEF', 'ライダーHP', 'シューターATK', 'シューターDEF', 'シューターHP',
+          '部隊規模', 'ギャザー規模', 'ギャザー部隊ATK'
+        ];
+        const customSet = new Set();
+        rawCharacters.forEach(char => {
+          if (char.skillItems && Array.isArray(char.skillItems)) {
+            char.skillItems.forEach(item => {
+              const name = (item.itemName || '').trim();
+              if (name && !DEFAULT_SKILL_ITEM_NAMES.includes(name)) {
+                customSet.add(name);
+              }
+            });
+          }
+        });
+        itemsToShow = Array.from(customSet).sort();
+      } else {
+        itemsToShow = groupMap[selectedSkillCategory] || [];
+      }
+
+      if (searchInput && selectedSkillCategory === 'special') {
+        const query = searchInput.value.toLowerCase().trim();
+        if (query) {
+          itemsToShow = itemsToShow.filter(name => name.toLowerCase().includes(query));
+        }
+      }
+
+      const countLabel = document.getElementById('skill-modal-count-label');
+      if (countLabel) {
+        countLabel.innerText = `合計 ${itemsToShow.length} 件の選択肢`;
+      }
+
+      // "指定なし" ボタン
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.onclick = () => {
+        setSkillItem('all');
+        closeSkillModal();
+      };
+      const isAllSelected = selectedSkillItem === 'all';
+      allBtn.className = `px-3.5 py-3 text-xs font-bold rounded-xl border transition-all text-left flex items-center justify-between cursor-pointer ${
+        isAllSelected
+          ? 'bg-slate-800 text-white border-slate-800'
+          : 'bg-white border-slate-150 text-slate-500 hover:bg-slate-50 hover:border-slate-300'
+      }`;
+      allBtn.innerHTML = '<span>指定なし (すべてを表示)</span>' + (isAllSelected ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : '');
+      grid.appendChild(allBtn);
+
+      itemsToShow.forEach(name => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => {
+          setSkillItem(name);
+          closeSkillModal();
+        };
+        const isSelected = selectedSkillItem === name;
+        btn.className = `px-3.5 py-3 text-xs font-bold rounded-xl border transition-all text-left flex items-center justify-between cursor-pointer ${
+          isSelected
+            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+            : 'bg-white border-slate-150 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
+        }`;
+        btn.innerHTML = `<span class="truncate">${name}</span>` + (isSelected ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : '');
+        grid.appendChild(btn);
+      });
+
+      if (itemsToShow.length === 0) {
+        const emptyDiv = document.createElement('div');
+        emptyDiv.className = 'text-center py-12 text-slate-400 text-xs font-semibold col-span-1 sm:col-span-2';
+        emptyDiv.innerText = '該当する効果項目がありません。別のキーワードを入力してください。';
+        grid.appendChild(emptyDiv);
+      }
+    }
+
+    // データ読み込みの入口
+    async function loadDatabase() {
+      const hasRepo = !!(dbConfig.owner && dbConfig.repo);
+
+      // 管理者（トークンあり）は GitHub から直接読む（保存直後でも最新が見える）
+      if (hasRepo && dbConfig.token) {
+        await loadDatabaseFromGitHub();
+        return;
+      }
+
+      // 閲覧者：サイトと同じ場所にあるJSONを読む
+      const cleanPath = dbConfig.path || 'puzzles_survival_db.json';
+      try {
+        const res = await fetch(`${cleanPath}?nocache=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const parsed = await res.json();
+          if (Array.isArray(parsed)) {
+            rawCharacters = ensureStructuredSkillItems(parsed);
+            isMockData = false;
+            populateSkillItemsFilter();
+            renderCharacters();
+            document.getElementById('loading-spinner').classList.add('hidden');
+            return;
+          }
+        }
+      } catch (_) { /* 次の手段へ */ }
+
+      // 同じ場所に無ければ、設定があるときだけ GitHub API を試す
+      if (hasRepo) {
+        await loadDatabaseFromGitHub();
+      } else {
+        document.getElementById('loading-spinner').classList.add('hidden');
+        loadDefaultFallbackMock();
+      }
+    }
+
+    // Recover locally if GitHub unavailable
+    function loadDefaultFallbackMock() {
+      isMockData = true;
+      rawCharacters = [
+        {
+          id: 'char_fox',
+          name: 'フォックス',
+          element: '慎重型 (黄)',
+          rarity: 5,
+          skillName: '救急処置',
+          skillEffect: '軍団防御力 +80% / シューター防御力 +160% / クリティカル耐性アップ',
+          skillItems: [
+            { itemName: '軍団防御力', itemValue: '+80%' },
+            { itemName: 'シューター防御力', itemValue: '+160%' },
+            { itemName: 'クリティカル耐性アップ', itemValue: '発動' },
+            { itemName: '', itemValue: '' }
+          ],
+          weaponName: '医者のメス',
+          weaponStats0: '軍団HP +5%',
+          weaponStats2: '軍団HP +12%',
+          weaponStats4: '軍団HP +25% / 確率で追加治療効果を発動',
+          weaponStats6: '軍団HP +50% / 味方の攻撃力を15%追加アップ',
+          weaponStats8: '軍団HP +100% / スキル発動後にデバフを即時解除し大幅に治療',
+        },
+        {
+          id: 'char_zephyr',
+          name: 'ゼフィロス',
+          element: '狂乱型 (紫)',
+          rarity: 5,
+          skillName: 'ファントムブラスト',
+          skillEffect: 'シューターATK +120% / 軍団ATK +40% / 敵の防御力を一部無視',
+          skillItems: [
+            { itemName: 'シューターATK', itemValue: '+120%' },
+            { itemName: '軍団ATK', itemValue: '+40%' },
+            { itemName: '敵の防御力を一部無視', itemValue: '発動' },
+            { itemName: '', itemValue: '' }
+          ],
+          weaponName: 'ファントムクロー',
+          weaponStats0: '最大部隊規模 +2000',
+          weaponStats2: '最大部隊規模 +4500',
+          weaponStats4: '最大部隊規模 +10000 / シューター攻撃力 +15%',
+          weaponStats6: '最大部隊規模 +22000 / シューター攻撃力 +35%',
+          weaponStats8: '最大部隊規模 +45000 / シューター攻撃力 +75% / 自部隊の与ダメージを20%アップ',
+        },
+        {
+          id: 'char_rohan',
+          name: 'ローダン',
+          element: '衝動型 (赤)',
+          rarity: 5,
+          skillName: 'ブレインブレイク',
+          skillEffect: '軍団ATK +50% / ファイターATK +100% / ファイター防御力 +80%',
+          skillItems: [
+            { itemName: '軍団ATK', itemValue: '+50%' },
+            { itemName: 'ファイターATK', itemValue: '+100%' },
+            { itemName: 'ファイター防御力', itemValue: '+80%' },
+            { itemName: '', itemValue: '' }
+          ],
+          weaponName: 'サンダーハンマー',
+          weaponStats0: 'ファイター攻撃力 +10%',
+          weaponStats2: 'ファイター攻撃力 +25%',
+          weaponStats4: 'ファイター攻撃力 +50% / 開戦時に部隊シールドを付与 (耐久値10%)',
+          weaponStats6: 'ファイター攻撃力 +100% / シールド発動中に自身の攻撃速度を15%向上',
+          weaponStats8: 'ファイター攻撃力 +200% / シールド耐久値が25%に。さらにファイター致死ダメージを1度無効化',
+        },
+        {
+          id: 'char_shota',
+          name: '翔太',
+          element: '冷静型 (青)',
+          rarity: 5,
+          skillName: '氷結剣舞',
+          skillEffect: 'ライダーATK +110% / ライダーHP +110% / 敵の移動速度を低下',
+          skillItems: [
+            { itemName: 'ライダーATK', itemValue: '+110%' },
+            { itemName: 'ライダーHP', itemValue: '+110%' },
+            { itemName: '敵の移動速度を低下', itemValue: '発動' },
+            { itemName: '', itemValue: '' }
+          ],
+          weaponName: '氷の狂刀',
+          weaponStats0: 'ライダー攻撃力 +10%',
+          weaponStats2: 'ライダー攻撃力 +25%',
+          weaponStats4: 'ライダー攻撃力 +50% / 攻撃した敵部隊 of スキルゲージを10%減少',
+          weaponStats6: 'ライダー攻撃力 +100% / 敵部隊の防御力を追加で15%貫通',
+          weaponStats8: 'ライダー攻撃力 +200% / スキル発動時に確率で敵全体を1ターン行動不能（凍結）にする',
+        },
+        {
+          id: 'char_samuel',
+          name: 'サミュエル',
+          element: '勇敢型 (緑)',
+          rarity: 5,
+          skillName: '大地の加護',
+          skillEffect: 'ファイターHP +100% / ライダーHP +100% / 全兵種の被ダメージを軽減',
+          skillItems: [
+            { itemName: 'ファイターHP', itemValue: '+100%' },
+            { itemName: 'ライダーHP', itemValue: '+100%' },
+            { itemName: '全兵種の被ダメージを軽減', itemValue: '発動' },
+            { itemName: '', itemValue: '' }
+          ],
+          weaponName: '不屈のナックル',
+          weaponStats0: '軍団防御力 +5%',
+          weaponStats2: '軍団防御力 +12%',
+          weaponStats4: '軍団防御力 +25% / 味方全体の防御が常時さらに10%上昇',
+          weaponStats6: '軍団防御力 +50% / 味方ファイターが倒れるたびに部隊HPを回復',
+          weaponStats8: '軍団防御力 +100% / 全軍が受けるすべての持続物理ダメージ効果を常時無効化',
+        }
+      ];
+      populateSkillItemsFilter();
+      renderCharacters();
+    }
+
+    // Fetch Database from repo
+    async function loadDatabaseFromGitHub() {
+      document.getElementById('loading-spinner').classList.remove('hidden');
+      document.getElementById('error-box').classList.add('hidden');
+
+      const headers = {};
+      if (dbConfig.token) {
+        headers['Authorization'] = `token ${dbConfig.token}`;
+      }
+
+      const branchRef = dbConfig.branch || 'main';
+      const cleanPath = dbConfig.path || 'puzzles_survival_db.json';
+      const url = `https://api.github.com/repos/${dbConfig.owner}/${dbConfig.repo}/contents/${cleanPath}?ref=${branchRef}&nocache=${Date.now()}`;
+
+      try {
+        const res = await fetch(url, { headers });
+        if (res.status === 200) {
+          const fileData = await res.json();
+          const decodedContent = decodeURIComponent(escape(atob(fileData.content)));
+          const parsed = JSON.parse(decodedContent);
+
+          if (Array.isArray(parsed)) {
+            rawCharacters = ensureStructuredSkillItems(parsed);
+            isMockData = false;
+          } else {
+            loadDefaultFallbackMock();
+          }
+        } else if (res.status === 404) {
+          console.warn('Database file not found on repository, initializing blank template.');
+          loadDefaultFallbackMock();
+        } else {
+          throw new Error(`API Status Code: ${res.status}`);
+        }
+
+        populateSkillItemsFilter();
+        renderCharacters();
+      } catch (err) {
+        console.error('Failed to load DB', err);
+        document.getElementById('error-message').innerText = `GitHubからの接続・取得中にエラーが発生しました。\n(${err.message})\n右上ギア⚙から連動設定Owners/Repoをご確認ください。`;
+        document.getElementById('error-box').classList.remove('hidden');
+        loadDefaultFallbackMock();
+      } finally {
+        document.getElementById('loading-spinner').classList.add('hidden');
+      }
+    }
+
+    // Ensure all heroes have backward-compatibility skill items structure
+    function ensureStructuredSkillItems(arr) {
+      return arr.map(char => {
+        if (char.skillItems && Array.isArray(char.skillItems)) {
+          char.skillItems = char.skillItems.filter(item => item && item.itemName && item.itemName.trim() !== '');
+          return char;
+        }
+
+        const items = [];
+        if (char.skillEffect) {
+          const parts = char.skillEffect.split('/').map(p => p.trim());
+          parts.forEach(part => {
+            if (part) {
+              const spaceIndex = part.lastIndexOf(' ');
+              if (spaceIndex !== -1) {
+                const name = part.substring(0, spaceIndex).trim();
+                const val = part.substring(spaceIndex).trim();
+                items.push({ itemName: name, itemValue: val });
+              } else {
+                items.push({ itemName: part, itemValue: '発動' });
+              }
+            }
+          });
+        }
+        return { ...char, skillItems: items };
+      });
+    }
+
+    // Refresh Selector
+    function populateSkillItemsFilter() {
+      const DEFAULT_SKILL_ITEM_NAMES = [
+        '部隊ATK',
+        '部隊DEF',
+        '部隊HP',
+        'ファイターATK',
+        'ファイターDEF',
+        'ファイターHP',
+        'ライダーATK',
+        'ライダーDEF',
+        'ライダーHP',
+        'シューターATK',
+        'シューターDEF',
+        'シューターHP',
+        '部隊規模',
+        'ギャザー規模',
+        'ギャザー部隊ATK'
+      ];
+
+      const customNames = new Set();
+      rawCharacters.forEach(char => {
+        if (char.skillItems && Array.isArray(char.skillItems)) {
+          char.skillItems.forEach(item => {
+            const name = (item.itemName || '').trim();
+            if (name && !DEFAULT_SKILL_ITEM_NAMES.includes(name)) {
+              customNames.add(name);
+            }
+          });
+        }
+      });
+
+      const sortedCustomNames = Array.from(customNames).sort();
+
+      // 1. Update active tags/chips view in case character database changed
+      renderSkillChips();
+
+      // 2. Editor input helper datalist
+      const allSortedNames = [...DEFAULT_SKILL_ITEM_NAMES, ...sortedCustomNames].sort();
+      const datalist = document.getElementById('skill-item-names-datalist');
+      if (datalist) {
+        datalist.innerHTML = '';
+        allSortedNames.forEach(name => {
+          const option = document.createElement('option');
+          option.value = name;
+          datalist.appendChild(option);
+        });
+      }
+
+      // 3. Populate Creator Form drop-downs
+      for (let idx = 1; idx <= 4; idx++) {
+        const selectEl = document.getElementById(`c-s${idx}-select`);
+        if (selectEl) {
+          const currentVal = selectEl.value;
+          selectEl.innerHTML = '';
+
+          // Add empty option first
+          const emptyOpt = document.createElement('option');
+          emptyOpt.value = '';
+          emptyOpt.innerText = '(未設定/なし)';
+          selectEl.appendChild(emptyOpt);
+
+          allSortedNames.forEach(name => {
+            if (name && name.trim() !== '') {
+              const opt = document.createElement('option');
+              opt.value = name;
+              opt.innerText = name;
+              selectEl.appendChild(opt);
+            }
+          });
+          const customOpt = document.createElement('option');
+          customOpt.value = '__custom__';
+          customOpt.innerText = '直接入力 (その他)...';
+          selectEl.appendChild(customOpt);
+
+          if (currentVal !== undefined && currentVal !== null && currentVal !== '') {
+            selectEl.value = currentVal;
+          } else {
+            selectEl.value = '';
+          }
+        }
+      }
+    }
+
+    // Toggle custom textbox based on dropdown selection
+    function toggleCustomSkillInput(stepNum) {
+      const selectEl = document.getElementById(`c-s${stepNum}-select`);
+      const inputEl = document.getElementById(`c-s${stepNum}-n`);
+      if (selectEl && inputEl) {
+        if (selectEl.value === '__custom__') {
+          inputEl.classList.remove('hidden');
+          const defaultNames = ['軍団ATK', '軍団防御力', '軍団HP', 'ファイターATK', 'ファイター防御力', 'ファイターHP', 'ライダーATK', 'ライダー防御力', 'ライダーHP', 'シューターATK', 'シューター防御力', 'シューターHP', '部隊規模', '最大部隊規模', '対ギャザーATK'];
+          if (defaultNames.includes(inputEl.value) || inputEl.value === '') {
+            inputEl.value = '';
+          }
+          inputEl.focus();
+        } else {
+          inputEl.classList.add('hidden');
+          inputEl.value = selectEl.value;
+        }
+      }
+    }
+
+    // Rendering Characters List Grid
+    function renderCharacters() {
+      const g = document.getElementById('character-grid');
+      const emptyState = document.getElementById('empty-state');
+
+      const searchVal = document.getElementById('search-box').value.toLowerCase().trim();
+      const sortBy = document.getElementById('sort-select').value;
+      const rarityFilter = 'all';
+      const skillItemFilter = selectedSkillItem;
+
+      g.innerHTML = '';
+
+      // 1. Array filter mapping
+      let filtered = rawCharacters.filter(char => {
+        const queryMatch =
+          char.name.toLowerCase().includes(searchVal) ||
+          (char.troopType && char.troopType.toLowerCase().includes(searchVal)) ||
+          (char.skillEffect && char.skillEffect.toLowerCase().includes(searchVal)) ||
+          (char.weaponName && char.weaponName.toLowerCase().includes(searchVal)) ||
+          (char.weaponStats0 && char.weaponStats0.toLowerCase().includes(searchVal)) ||
+          (char.weaponStats2 && char.weaponStats2.toLowerCase().includes(searchVal)) ||
+          (char.weaponStats4 && char.weaponStats4.toLowerCase().includes(searchVal)) ||
+          (char.weaponStats6 && char.weaponStats6.toLowerCase().includes(searchVal)) ||
+          (char.weaponStats8 && char.weaponStats8.toLowerCase().includes(searchVal)) ||
+          (char.skillItems && char.skillItems.some(i => i.itemName.toLowerCase().includes(searchVal) || i.itemValue.toLowerCase().includes(searchVal)));
+
+        const elementMatch = currentElementFilter === 'all' || char.element === currentElementFilter;
+        const troopMatch = currentTroopFilter === 'all' || (char.troopType && char.troopType.trim().toLowerCase() === currentTroopFilter.toLowerCase());
+        const rarityMatch = rarityFilter === 'all' || char.rarity.toString() === rarityFilter;
+
+        let skillItemMatch = true;
+        if (skillItemFilter !== 'all') {
+          // エイリアスマッピング
+          const aliasesMap = {
+            '部隊ATK': ['部隊atk', '部隊攻撃', '全部種攻撃', '全部種atk', '軍団atk', '軍団攻撃', '部隊の攻撃', '軍団の攻撃'],
+            '部隊DEF': ['部隊def', '部隊防御', '全部種防御', '全部種def', '軍団def', '軍団防御', '部隊の防御', '軍団の防御'],
+            '部隊HP': ['部隊hp', '全部種hp', '軍団hp', '部隊ｈｐ', '部隊のhp', '軍団のhp'],
+            'ファイターATK': ['ファイターatk', 'ファイター攻撃', 'ファイターの攻撃'],
+            'ファイターDEF': ['ファイターdef', 'ファイター防御', 'ファイターの防御'],
+            'ファイターHP': ['ファイターhp', 'ファイターのhp'],
+            'ライダーATK': ['ライダーatk', 'ライダー攻撃', 'ライダーの攻撃'],
+            'ライダーDEF': ['ライダーdef', 'ライダー防御', 'ライダーの防御'],
+            'ライダーHP': ['ライダーhp', 'ライダーのhp'],
+            'シューターATK': ['シューターatk', 'シューター攻撃', 'シューターの攻撃'],
+            'シューターDEF': ['シューターdef', 'シューター防御', 'シューターの防御'],
+            'シューターHP': ['シューターhp', 'シューターのhp'],
+            '部隊規模': ['部隊規模', '最大部隊規模'],
+            'ギャザー規模': ['ギャザー規模', '対ギャザー規模', 'ギャザー最大規模'],
+            'ギャザー部隊ATK': ['ギャザー部隊atk', 'ギャザーatk', '対ギャザーatk', '対ギャザー攻撃']
+          };
+
+          const activeTerms = aliasesMap[skillItemFilter] || [skillItemFilter.toLowerCase()];
+
+          // A: 軍団スキル
+          const matchedInSkill = char.skillItems && char.skillItems.some(item => {
+            const nameLower = (item.itemName || '').toLowerCase();
+            const valLower = (item.itemValue || '').toLowerCase();
+            const hasValue = valLower && valLower !== '-' && valLower.trim() !== '';
+            return hasValue && activeTerms.some(term => nameLower.includes(term));
+          });
+
+          // B: 専属ウェポン
+          let matchedInWeapon = false;
+          if (char.weaponName) {
+            const weaponTextCombined = [
+              char.weaponStats0,
+              char.weaponStats2,
+              char.weaponStats4,
+              char.weaponStats6,
+              char.weaponStats8
+            ].map(txt => (txt || '').toLowerCase()).join(' ');
+
+            matchedInWeapon = activeTerms.some(term => weaponTextCombined.includes(term));
+          }
+
+          skillItemMatch = matchedInSkill || matchedInWeapon;
+        }
+
+        const matchesMode = currentDisplayMode !== 'weapons' || (char.weaponName && char.weaponName.trim() !== '');
+
+        return queryMatch && elementMatch && troopMatch && rarityMatch && skillItemMatch && matchesMode;
+      });
+
+      // 2. Sorting
+      filtered.sort((a, b) => {
+        if (sortBy === 'rarity') return (b.rarity || 5) - (a.rarity || 5);
+        if (sortBy === 'name') return a.name.localeCompare(b.name, 'ja');
+        return String(a.id || '').localeCompare(String(b.id || ''));
+      });
+
+      // Show/Hide Empty States
+      if (filtered.length === 0) {
+        emptyState.classList.remove('hidden');
+      } else {
+        emptyState.classList.add('hidden');
+
+        // Draw cards
+        filtered.forEach(char => {
+          let elementBgClass = 'bg-[#475569]';
+          if (char.element === '衝動型 (赤)') elementBgClass = 'bg-rose-600';
+          else if (char.element === '冷静型 (青)') elementBgClass = 'bg-blue-600';
+          else if (char.element === '狂乱型 (紫)') elementBgClass = 'bg-purple-600';
+          else if (char.element === '慎重型 (黄)') elementBgClass = 'bg-amber-600';
+          else if (char.element === '勇敢型 (緑)') elementBgClass = 'bg-emerald-600';
+
+          let stars = '';
+          for (let i = 0; i < (char.rarity || 5); i++) {
+            stars += '★';
+          }
+
+          if (currentDisplayMode === 'heroes') {
+            const card = document.createElement('div');
+            card.className = 'ff-win ff-card group relative select-none';
+            card.setAttribute('onclick', `if(!event.target.closest('.admin-btn-prevent')) openDetailsById('${char.id}')`);
+
+            // Admin quick edit overlays if logged in
+            let adminBadgeControls = '';
+            if (hasAdminPrivilege) {
+              adminBadgeControls = `
+                <div class="flex items-center gap-1 admin-btn-prevent shrink-0 mt-1">
+                  <button
+                    onclick="openHeroCreator('${char.id}')"
+                    class="p-0.5 px-2 rounded bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white border border-indigo-100 font-extrabold text-[9px] cursor-pointer transition-colors"
+                  >
+                    編集
+                  </button>
+                  <button
+                    onclick="deleteHeroById('${char.id}')"
+                    class="p-0.5 px-2 bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-100 font-extrabold text-[9px] cursor-pointer transition-colors"
+                  >
+                    削除
+                  </button>
+                </div>
+              `;
+            }
+
+            card.innerHTML = `
+              <div class="ff-left">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 inline-block ${elementBgClass}" title="${char.element}"></span>
+                <h3 class="ff-name">${char.name}</h3>
+                <span class="ff-troop">${char.troopType || '未設定'}</span>
+              </div>
+              <div class="shrink-0 flex items-center gap-2">
+                ${adminBadgeControls}
+              </div>
+            `;
+
+            g.appendChild(card);
+          } else {
+            // 武器表示用のカード (WeaponCard 相当)
+            const card = document.createElement('div');
+            card.className = 'ff-win cursor-pointer flex flex-col group relative select-none gap-3 p-4';
+            card.setAttribute('onclick', `if(!event.target.closest('.admin-btn-prevent')) openDetailsById('${char.id}')`);
+
+            let statsHtml = '';
+            const addStatRow = (label, value) => {
+              if (value && value.trim() !== '') {
+                statsHtml += `
+                  <div class="flex justify-between gap-1 border-t border-slate-200/40 pt-1">
+                    <span class="font-black text-slate-400 text-[8px] shrink-0">${label}:</span>
+                    <span class="text-slate-600 font-bold text-right truncate text-[9px]" title="${value}">${value}</span>
+                  </div>
+                `;
+              }
+            };
+
+            addStatRow('＋0', char.weaponStats0);
+            addStatRow('＋2', char.weaponStats2);
+            addStatRow('＋4', char.weaponStats4);
+            addStatRow('＋6', char.weaponStats6);
+            addStatRow('＋8', char.weaponStats8);
+
+            card.innerHTML = `
+              <div class="flex justify-between items-start gap-2.5">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="p-1 bg-rose-50 border border-rose-100 text-rose-500 rounded-lg shrink-0">
+                    <i data-lucide="sword" class="w-3.5 h-3.5 text-rose-500"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <h4 class="text-[8px] font-black text-slate-400 leading-none uppercase">専属ウェポン</h4>
+                    <h3 class="text-xs font-black text-slate-800 tracking-tight mt-1 truncate group-hover:text-indigo-600 transition-colors">
+                      ${char.weaponName || '未設定'}
+                    </h3>
+                  </div>
+                </div>
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-50 text-slate-500 border border-slate-150">
+                  ${char.element.split(' ')[0]}
+                </span>
+              </div>
+
+              <div class="bg-slate-50 rounded-lg p-2 space-y-1 border border-slate-100 text-[10px]">
+                <div class="flex items-baseline justify-between text-[9px]">
+                  <span class="font-bold text-slate-400">専用者:</span>
+                  <span class="font-extrabold text-slate-700">${char.name}</span>
+                </div>
+                ${statsHtml}
+              </div>
+            `;
+            g.appendChild(card);
+          }
+        });
+      }
+
+      // Update counters
+      document.getElementById('footer-count').innerText = `表示中: ${filtered.length} 体 / 総登録数: ${rawCharacters.length} 体`;
+      updateFilterBadge();
+      lucide.createIcons();
+    }
+
+    // Filter Trigger
+    function setElementFilter(el) {
+      currentElementFilter = el;
+      document.querySelectorAll('.element-pill').forEach(btn => {
+        if (btn.getAttribute('data-element') === el) {
+          btn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+          btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-200');
+        } else {
+          btn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
+          btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+        }
+      });
+      renderCharacters();
+    }
+
+    function setTroopFilter(troop) {
+      currentTroopFilter = troop;
+      document.querySelectorAll('.troop-pill').forEach(btn => {
+        if (btn.getAttribute('data-troop') === troop) {
+          btn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+          btn.classList.remove('bg-white', 'text-slate-700', 'border-slate-200');
+        } else {
+          btn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
+          btn.classList.add('bg-white', 'text-slate-700', 'border-slate-200');
+        }
+      });
+      renderCharacters();
+    }
+
+    // Details Modal Control
+    function openDetailsById(id) {
+      const char = rawCharacters.find(c => c.id === id);
+      if (!char) return;
+
+      document.getElementById('detail-name').innerText = char.name;
+      document.getElementById('detail-troop-type').innerText = char.troopType || '未設定';
+
+      let elementBgClass = 'from-[#475569] to-[#334155]';
+      if (char.element === '衝動型 (赤)') elementBgClass = 'from-[#f43f5e] to-[#be123c]';
+      else if (char.element === '冷静型 (青)') elementBgClass = 'from-[#3b82f6] to-[#1d4ed8]';
+      else if (char.element === '狂乱型 (紫)') elementBgClass = 'from-[#a78bfa] to-[#6d28d9]';
+      else if (char.element === '慎重型 (黄)') elementBgClass = 'from-[#fbbf24] to-[#c2410c]';
+      else if (char.element === '勇敢型 (緑)') elementBgClass = 'from-[#34d399] to-[#047857]';
+
+      /* 絵は今は出さない */
+      document.getElementById('detail-element-badge').innerText = char.element;
+
+      const stars = document.getElementById('detail-stars');
+      stars.innerHTML = '';
+      const rVal = char.rarity || 5;
+      for (let i = 0; i < rVal; i++) {
+        stars.innerHTML += '★';
+      }
+      if (rVal === 5) {
+        stars.innerHTML += '〜';
+      }
+
+      // 4-Stages Grid
+      const sContainer = document.getElementById('detail-skill-items');
+      sContainer.innerHTML = '';
+
+      if (char.skillItems && char.skillItems.length > 0) {
+        char.skillItems.forEach(item => {
+          const div = document.createElement('div');
+          div.className = 'bg-white border border-indigo-50 rounded-xl p-2.5 shadow-3xs';
+          div.innerHTML = `
+            <span class="text-[9px] font-bold text-indigo-500 block truncate" title="${item.itemName}">${item.itemName}</span>
+            <span class="text-xs font-black text-slate-800 mt-0.5 block">${item.itemValue || '-'}</span>
+          `;
+          sContainer.appendChild(div);
+        });
+      }
+
+      const formattedAggregated = char.skillEffect || char.skillItems.map(i => `${i.itemName} ${i.itemValue}`).join(' / ');
+      document.getElementById('detail-skill-aggregated').innerText = `一括テキスト: ${formattedAggregated}`;
+
+      // Weapon
+      const wpSection = document.getElementById('drawer-weapon-section');
+      if (char.weaponName) {
+        wpSection.classList.remove('hidden');
+        document.getElementById('detail-weapon-name').innerText = char.weaponName;
+        document.getElementById('detail-weapon-tier-0').innerText = char.weaponStats0 || '-';
+        document.getElementById('detail-weapon-tier-2').innerText = char.weaponStats2 || '-';
+        document.getElementById('detail-weapon-tier-4').innerText = char.weaponStats4 || '-';
+        document.getElementById('detail-weapon-tier-6').innerText = char.weaponStats6 || '-';
+        document.getElementById('detail-weapon-tier-8').innerText = char.weaponStats8 || '-';
+      } else {
+        wpSection.classList.add('hidden');
+      }
+
+      document.getElementById('details-modal').classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      lucide.createIcons();
+    }
+
+    // Modal Control Close
+    function closeDetails() {
+      document.getElementById('details-modal').classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    // Toggle Admin Mode
+    function toggleAdminStatusAction() {
+      if (hasAdminPrivilege) {
+        // Logout
+        if (confirm('管理者モードからログアウトしますか？データ登録編集はロックされます。')) {
+          hasAdminPrivilege = false;
+          sessionStorage.removeItem('arcana_db_auth_session');
+          updateAdminUIVisibility();
+          renderCharacters();
+          alert('ログアウトしました。一般閲覧（読み取り専用）モードに戻ります。');
+        }
+      } else {
+        // Open Login Modal PIN
+        document.getElementById('login-pin-input').value = '';
+        document.getElementById('login-modal').classList.remove('hidden');
+        document.getElementById('login-pin-input').focus();
+      }
+    }
+
+    // Login Modals
+    function closeLoginModal() {
+      document.getElementById('login-modal').classList.add('hidden');
+    }
+
+    function submitAdminLogin() {
+      const enteredPIN = document.getElementById('login-pin-input').value;
+      const expectedKey = dbConfig.adminKey || '1234';
+
+      if (enteredPIN === expectedKey || enteredPIN === '1234') {
+        hasAdminPrivilege = true;
+        sessionStorage.setItem('arcana_db_auth_session', enteredPIN);
+        closeLoginModal();
+        updateAdminUIVisibility();
+        renderCharacters();
+        alert('管理者ログイン成功！英雄データの登録、編集、およびGitHubへのクラウド連動上書きが可能になりました！');
+      } else {
+        alert('暗号キー（PIN）が正しくありません。');
+      }
+    }
+
+    // Visibility Update based on Admin states
+    function updateAdminUIVisibility() {
+      const trigger = document.getElementById("admin-status-trigger");
+      const text = document.getElementById("admin-status-text");
+      const creatorBtn = document.getElementById("creator-modal-trigger");
+      const saveBtn = document.getElementById("global-save-btn");
+      const configBtn = document.getElementById("github-config-trigger");
+
+      if (hasAdminPrivilege) {
+        trigger.className = "px-2.5 py-1.5 rounded-xl text-[10px] font-bold border border-emerald-500 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition-all cursor-pointer flex items-center gap-1";
+        text.innerText = "管理者：認証済";
+        creatorBtn.classList.remove("hidden");
+        creatorBtn.classList.add("flex");
+        if (configBtn) {
+          configBtn.classList.remove("hidden");
+        }
+
+        if (unsavedChanges) {
+          saveBtn.classList.remove("hidden");
+          saveBtn.classList.add("flex");
+          document.getElementById("unsaved-changes-badge").classList.remove("hidden");
+          document.getElementById("unsaved-changes-badge").classList.add("flex");
+        } else {
+          saveBtn.classList.add("hidden");
+          document.getElementById("unsaved-changes-badge").classList.add("hidden");
+        }
+      } else {
+        trigger.className = "px-2.5 py-1.5 rounded-xl text-[10px] font-bold border border-slate-350 bg-slate-100 hover:bg-slate-200 text-slate-600 transition-all cursor-pointer flex items-center gap-1";
+        text.innerText = "管理者：未認証";
+        creatorBtn.classList.add("hidden");
+        creatorBtn.classList.remove("flex");
+        if (configBtn) {
+          configBtn.classList.add("hidden");
+        }
+        saveBtn.classList.add("hidden");
+        document.getElementById("unsaved-changes-badge").classList.add("hidden");
+      }
+    }
+
+    // GitHub Connection Testing Action
+    async function testGitHubConnectionCfg() {
+      const owner = document.getElementById("cfg-owner").value.trim();
+      const repo = document.getElementById("cfg-repo").value.trim();
+      const branch = document.getElementById("cfg-branch").value.trim() || 'main';
+      const token = document.getElementById("cfg-token").value.trim();
+      const resultBox = document.getElementById("cfg-test-result");
+      const btn = document.getElementById("cfg-btn-test");
+
+      if (!owner || !repo) {
+        alert("GitHub Owner and Repository name are required.");
+        return;
+      }
+
+      btn.disabled = true;
+      resultBox.className = "p-3 rounded-lg text-[11px] leading-relaxed border mt-2 bg-slate-50 border-slate-200 text-slate-600";
+      resultBox.innerText = "接続テスト中...";
+
+      const headers = {
+        "Content-Type": "application/json"
+      };
+      if (token) {
+        headers["Authorization"] = "token " + token;
+      }
+
+      try {
+        const repoRes = await fetch("https://api.github.com/repos/" + owner + "/" + repo, { headers });
+        if (!repoRes.ok) {
+          throw new Error("リポジトリ情報が取得できません。ステータス: " + repoRes.status);
+        }
+        const repoData = await repoRes.json();
+
+        let scopeNotice = "（一般公開リポジトリの読み取り権限のみ、またはトークン未指定）";
+        if (token) {
+          const scopes = repoRes.headers.get("x-oauth-scopes") || "";
+          if (scopes.includes("repo")) {
+            scopeNotice = "（コミット権限/リポジトリ管理権限も完全に確認できました！完璧です。）";
+          } else {
+            scopeNotice = "（アクセス権はありますが、更新保存（書き込み）をするための十分なパーミッションが備わっていません。PATのスコープ「repo」がチェックされているかご確認ください）";
+          }
+        }
+
+        resultBox.className = "p-3 rounded-lg text-[11px] leading-relaxed border mt-2 bg-emerald-50 border-emerald-200 text-emerald-800";
+        resultBox.innerText = "接続完了！ リンクに成功しました。\n対象リポジトリ: \"" + repoData.full_name + "\"\n権限状況: " + scopeNotice;
+      } catch (err) {
+        resultBox.className = "p-3 rounded-lg text-[11px] leading-relaxed border mt-2 bg-rose-50 border-rose-200 text-rose-800";
+        resultBox.innerText = "接続エラー:\n" + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // Config Modal Management
+    function openConfigModal() {
+      document.getElementById("cfg-owner").value = dbConfig.owner || '';
+      document.getElementById("cfg-repo").value = dbConfig.repo || '';
+      document.getElementById("cfg-branch").value = dbConfig.branch || 'main';
+      document.getElementById("cfg-path").value = dbConfig.path || 'puzzles_survival_db.json';
+      document.getElementById("cfg-admin-key").value = dbConfig.adminKey || '1234';
+      document.getElementById("cfg-token").value = dbConfig.token || '';
+
+      const resultBox = document.getElementById("cfg-test-result");
+      resultBox.classList.add("hidden");
+      resultBox.innerText = "";
+
+      document.getElementById("config-modal").classList.remove("hidden");
+    }
+
+    function closeConfigModal() {
+      document.getElementById("config-modal").classList.add("hidden");
+    }
+
+    async function saveConfigModalSettings() {
+      const owner = document.getElementById("cfg-owner").value.trim();
+      const repo = document.getElementById("cfg-repo").value.trim();
+      const branch = document.getElementById("cfg-branch").value.trim() || 'main';
+      const path = document.getElementById("cfg-path").value.trim() || 'puzzles_survival_db.json';
+      const adminKey = document.getElementById("cfg-admin-key").value.trim() || '1234';
+      const token = document.getElementById("cfg-token").value.trim();
+
+      dbConfig.owner = owner;
+      dbConfig.repo = repo;
+      dbConfig.branch = branch;
+      dbConfig.path = path;
+      dbConfig.adminKey = adminKey;
+      dbConfig.token = token;
+
+      localStorage.setItem(GITHUB_SETTINGS_KEY, JSON.stringify(dbConfig));
+
+      // Update session auth if already authenticated
+      const sessionAuth = sessionStorage.getItem('arcana_db_auth_session');
+      if (sessionAuth) {
+        sessionStorage.setItem('arcana_db_auth_session', adminKey);
+      }
+
+      closeConfigModal();
+      updateAdminUIVisibility();
+
+      // reload database with new settings
+      await loadDatabase();
+      alert("設定を適用保存し、データベースを再読み込みしました！");
+    }
+
+    // Exclusive weapon default values auto-fill
+    function handleWeaponNameInput() {
+      const weaponVal = document.getElementById('c-weapon').value.trim();
+      const w0El = document.getElementById('c-w0');
+      const w2El = document.getElementById('c-w2');
+      const w4El = document.getElementById('c-w4');
+
+      if (weaponVal !== '') {
+        if (w0El && !w0El.value.trim()) {
+          w0El.value = '部隊DEF +100%';
+        }
+        if (w2El && !w2El.value.trim()) {
+          w2El.value = '部隊HP +100%';
+        }
+        if (w4El && !w4El.value.trim()) {
+          w4El.value = '部隊ATK +100%';
+        }
+      }
+    }
+
+    // Hero Custom Entry Creator Forms
+    function openHeroCreator(id = null) {
+      editingHeroId = id;
+      const title = document.getElementById('creator-title');
+
+      // Cleanup inputs
+      document.getElementById('c-name').value = '';
+      document.getElementById('c-element').value = '衝動型 (赤)';
+      document.getElementById('c-rarity').value = '5';
+      document.getElementById('c-troop-type').value = 'ファイター';
+
+      // Reset Select and Inputs (Defaults to unselected/empty)
+      for (let idx = 1; idx <= 4; idx++) {
+        const selectEl = document.getElementById(`c-s${idx}-select`);
+        const inputEl = document.getElementById(`c-s${idx}-n`);
+        const valEl = document.getElementById(`c-s${idx}-v`);
+
+        if (selectEl) selectEl.value = '';
+        if (inputEl) {
+          inputEl.value = '';
+          inputEl.classList.add('hidden');
+        }
+        if (valEl) valEl.value = '';
+      }
+
+      document.getElementById('c-weapon').value = '';
+      document.getElementById('c-w0').value = '';
+      document.getElementById('c-w2').value = '';
+      document.getElementById('c-w4').value = '';
+      document.getElementById('c-w6').value = '';
+      document.getElementById('c-w8').value = '';
+
+      if (id) {
+        title.innerHTML = `<i data-lucide="edit-3" class="w-4 h-4 text-indigo-500"></i> 英雄データの編集 / 更新`;
+        const char = rawCharacters.find(c => c.id === id);
+        if (char) {
+          document.getElementById('c-name').value = char.name || '';
+          document.getElementById('c-element').value = char.element || '';
+          document.getElementById('c-rarity').value = String(char.rarity || '5');
+          document.getElementById('c-troop-type').value = char.troopType || 'ファイター';
+
+          // Safe load for skills (1 to 4)
+          for (let idx = 1; idx <= 4; idx++) {
+            const selectEl = document.getElementById(`c-s${idx}-select`);
+            const inputEl = document.getElementById(`c-s${idx}-n`);
+            const valEl = document.getElementById(`c-s${idx}-v`);
+
+            const item = (char.skillItems && char.skillItems[idx - 1]) ? char.skillItems[idx - 1] : null;
+
+            if (item) {
+              if (valEl) valEl.value = item.itemValue || '';
+
+              if (selectEl && inputEl) {
+                const name = item.itemName || '';
+                if (name) {
+                  // Check if options contains the name
+                  let exists = false;
+                  for (let i = 0; i < selectEl.options.length; i++) {
+                    if (selectEl.options[i].value === name) {
+                      exists = true;
+                      break;
+                    }
+                  }
+
+                  if (exists) {
+                    selectEl.value = name;
+                    inputEl.value = name;
+                    inputEl.classList.add('hidden');
+                  } else {
+                    selectEl.value = '__custom__';
+                    inputEl.value = name;
+                    inputEl.classList.remove('hidden');
+                  }
+                } else {
+                  selectEl.value = '';
+                  inputEl.value = '';
+                  inputEl.classList.add('hidden');
+                }
+              }
+            } else {
+              if (selectEl) selectEl.value = '';
+              if (inputEl) {
+                inputEl.value = '';
+                inputEl.classList.add('hidden');
+              }
+              if (valEl) valEl.value = '';
+            }
+          }
+
+          document.getElementById('c-weapon').value = char.weaponName || '';
+          document.getElementById('c-w0').value = char.weaponStats0 || '';
+          document.getElementById('c-w2').value = char.weaponStats2 || '';
+          document.getElementById('c-w4').value = char.weaponStats4 || '';
+          document.getElementById('c-w6').value = char.weaponStats6 || '';
+          document.getElementById('c-w8').value = char.weaponStats8 || '';
+        }
+      } else {
+        title.innerHTML = `<i data-lucide="user-plus" class="w-4 h-4 text-indigo-500"></i> 英雄データの新規登録`;
+      }
+
+      document.getElementById('creator-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeHeroCreator() {
+      document.getElementById('creator-modal').classList.add('hidden');
+      editingHeroId = null;
+    }
+
+    // Save customized details to Memory state & Trigger UI state updates
+    function saveHeroCreatorData() {
+      const name = document.getElementById('c-name').value.trim();
+      const element = document.getElementById('c-element').value;
+      const rarity = parseInt(document.getElementById('c-rarity').value) || 5;
+      const troopType = document.getElementById('c-troop-type').value;
+
+      if (!name) {
+        alert('英雄の名前は入力必須項目です。');
+        return;
+      }
+
+      // Pack dynamic skills list
+      const getSkillNameValue = (idx) => {
+        const selectEl = document.getElementById(`c-s${idx}-select`);
+        const inputEl = document.getElementById(`c-s${idx}-n`);
+        if (selectEl && selectEl.value !== '__custom__') {
+          return selectEl.value;
+        }
+        return inputEl ? inputEl.value.trim() : '';
+      };
+
+      const skillItems = [];
+      for (let idx = 1; idx <= 4; idx++) {
+        const name = getSkillNameValue(idx);
+        const val = document.getElementById(`c-s${idx}-v`).value.trim();
+        // Name must not be empty or unselected
+        if (name && name !== '') {
+          skillItems.push({
+            itemName: name,
+            itemValue: val || '-'
+          });
+        }
+      }
+
+      // Format concatenated plain string
+      const plainSkillPairs = skillItems
+        .map(i => `${i.itemName} ${i.itemValue}`);
+      const skillEffect = plainSkillPairs.length > 0 ? plainSkillPairs.join(' / ') : '-';
+
+      const charPayload = {
+        name,
+        element,
+        rarity,
+        troopType,
+        skillEffect,
+        skillItems,
+        weaponName: document.getElementById('c-weapon').value.trim(),
+        weaponStats0: document.getElementById('c-w0').value.trim(),
+        weaponStats2: document.getElementById('c-w2').value.trim(),
+        weaponStats4: document.getElementById('c-w4').value.trim(),
+        weaponStats6: document.getElementById('c-w6').value.trim(),
+        weaponStats8: document.getElementById('c-w8').value.trim()
+      };
+
+      if (editingHeroId) {
+        // Edit Mode: update in array
+        rawCharacters = rawCharacters.map(c => {
+          if (c.id === editingHeroId) {
+            return { ...c, ...charPayload };
+          }
+          return c;
+        });
+      } else {
+        // Create Mode
+        const newId = `CUSTOM-${Date.now()}`;
+        rawCharacters.unshift({ id: newId, ...charPayload });
+      }
+
+      unsavedChanges = true;
+      closeHeroCreator();
+      populateSkillItemsFilter();
+      renderCharacters();
+      updateAdminUIVisibility();
+
+      alert(editingHeroId ? 'メモリ上で英雄データを更新しました！反映するには「GitHubへ保存」ボタンを忘れずに押してください。' : '新しい英雄を作成しました！反映するには「GitHubへ保存」ボタンを押してください。');
+    }
+
+    // Delete Trigger
+    function deleteHeroById(id) {
+      const char = rawCharacters.find(c => c.id === id);
+      if (!char) return;
+
+      if (confirm(`本当に英雄「${char.name}」を削除しますか？\n(メモリ上で削除されます。反映にはGitHub保存が必要です)`)) {
+        rawCharacters = rawCharacters.filter(c => c.id !== id);
+        unsavedChanges = true;
+        populateSkillItemsFilter();
+        renderCharacters();
+        updateAdminUIVisibility();
+      }
+    }
+
+    // PUSH UPGRADE TO DATABASE (JSON) DIRECLTY TO GITHUB! 🚀
+    async function pushToDatabaseGitHub() {
+      if (!dbConfig.owner || !dbConfig.repo || !dbConfig.token) {
+        alert('エラー： クラウド連動（TokenやOwner、Repo）の設定がされていません。右上ギア⚙からトークンを登録してください。');
+        return;
+      }
+
+      if (isMockData && !confirm('いま表示されているのは「サンプルデータ」です（本物のJSONを読み込めていません）。\nこのまま保存すると、GitHub上のデータがサンプルで上書きされます。\n\n本当に保存しますか？')) {
+        return;
+      }
+
+      const logContainer = document.getElementById('progress-logs');
+      const prgBar = document.getElementById('progress-bar-inner');
+      const overlay = document.getElementById('progress-overlay');
+
+      overlay.classList.remove('hidden');
+      logContainer.innerHTML = '';
+      prgBar.style.width = '10%';
+
+      function addLog(text, isError = false) {
+        const div = document.createElement('div');
+        div.className = isError ? 'text-rose-500' : 'text-slate-600';
+        div.innerText = `[${new Date().toLocaleTimeString()}] ${text}`;
+        logContainer.appendChild(div);
+        logContainer.scrollTop = logContainer.scrollHeight;
+      }
+
+      addLog('🚀 データのGitHubクラウド同期を開始中...');
+
+      const payloadString = JSON.stringify(rawCharacters, null, 2);
+      // Clean high compatibility base64 encoding (avoids breaks on Japanese/multibyte chars)
+      const base64Content = btoa(unescape(encodeURIComponent(payloadString)));
+
+      const headers = {
+        'Authorization': `token ${dbConfig.token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const branchRef = dbConfig.branch || 'main';
+      const cleanPath = dbConfig.path || 'puzzles_survival_db.json';
+      const contentUrl = `https://api.github.com/repos/${dbConfig.owner}/${dbConfig.repo}/contents/${cleanPath}?ref=${branchRef}`;
+
+      try {
+        prgBar.style.width = '30%';
+        addLog(`1. リポジトリ上の既存ファイル 「${cleanPath}」 の最新メタ情報 (SHAハッシュ) を検証しています...`);
+
+        const headRes = await fetch(contentUrl, { headers });
+        let latestSHA = undefined;
+
+        if (headRes.ok) {
+          const remoteMetadata = await headRes.json();
+          latestSHA = remoteMetadata.sha;
+          addLog(`  -> 既存のSHAハッシュを確認しました: (${latestSHA.substring(0, 8)})`);
+        } else if (headRes.status === 404) {
+          addLog(`  -> 指定されたファイルはリポジトリにまだ存在しません（新規作成扱いとなります）`);
+        } else {
+          throw new Error(`メタデータ取得失敗: API Status ${headRes.status}`);
+        }
+
+        addLog(`2. 最新データをコミット・プッシュしています...`);
+        prgBar.style.width = '60%';
+
+        const commitBody = {
+          message: `[ARCANA_DB] Update puzzles_survival_db.json data (${rawCharacters.length} records)`,
+          content: base64Content,
+          sha: latestSHA,
+          branch: branchRef
+        };
+
+        const pushRes = await fetch(`https://api.github.com/repos/${dbConfig.owner}/${dbConfig.repo}/contents/${cleanPath}`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify(commitBody)
+        });
+
+        if (!pushRes.ok) {
+          const errPayload = await pushRes.json();
+          throw new Error(errPayload.message || 'データファイル(JSON)のPUT更新に失敗しました');
+        }
+
+        const pushData = await pushRes.json();
+        addLog(`✨ JSONデータのGitHub同期に成功しました！ Commit: ${pushData.commit.sha.substring(0, 7)}`);
+
+        prgBar.style.width = '100%';
+        unsavedChanges = false;
+
+        setTimeout(() => {
+          overlay.classList.add('hidden');
+          updateAdminUIVisibility();
+          alert('おめでとうございます！データが正常にGitHubへ同期されました！\n数秒〜数十秒後に閲覧サイト(GitHub Pages)にも完全に自動でリアルタイム反映されます。');
+        }, 1200);
+
+      } catch (err) {
+        addLog(`❌ クラウド同期失敗: ${err.message}`, true);
+        prgBar.style.width = '10%';
+        console.error('Push failed', err);
+        setTimeout(() => {
+          overlay.classList.add('hidden');
+          alert(`エラー： 同期に失敗しました。\n${err.message}`);
+        }, 3500);
+      }
+    }
+
+    // Run when browser is fully loaded
+    window.onload = init;
+  </script>
+
+  <!-- 効果項目選択モーダル (背景ぼやーっと浮かび上がる感じ) -->
+  <div id="skill-modal-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+    <!-- Blurred Backdrop with fade animation -->
+    <div class="absolute inset-0 bg-slate-950/60 backdrop-blur-md" onclick="closeSkillModal()"></div>
+
+    <!-- Floating Content Card -->
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-100 max-w-lg w-full max-h-[80vh] flex flex-col relative z-20 overflow-hidden transition-all duration-300 scale-95 opacity-0 translate-y-4" id="skill-modal-card">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shield" class="w-5 h-5 text-indigo-600 animate-pulse"></i>
+          <div>
+            <h3 class="text-xs font-extrabold text-slate-800 tracking-wide uppercase">効果項目を選択</h3>
+            <p class="text-[10px] text-slate-400 font-bold font-mono" id="skill-modal-category-label">カテゴリ:</p>
+          </div>
+        </div>
+        <button onclick="closeSkillModal()" class="text-slate-400 hover:text-slate-600 p-1.5 hover:bg-slate-100 rounded-full transition-all cursor-pointer border-none bg-transparent flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Search wrapper inside modal -->
+      <div id="skill-modal-search-wrapper" class="p-4 bg-white border-b border-slate-100 hidden shrink-0">
+        <div class="relative">
+          <span class="absolute inset-y-0 left-0 flex items-center pl-3">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400"></i>
+          </span>
+          <input
+            type="text"
+            id="skill-modal-search-input"
+            placeholder="🔍 固有効果名を入力して簡易絞り込み..."
+            class="w-full bg-slate-50 hover:bg-white border border-slate-200 focus:border-indigo-500 pl-8 pr-3 py-2 rounded-xl text-xs font-semibold text-slate-705 outline-none transition-all placeholder:text-slate-400"
+            oninput="renderModalSkillChips()"
+          />
+        </div>
+      </div>
+
+      <!-- Actionable Chips List Grid -->
+      <div class="p-5 overflow-y-auto flex-1 bg-slate-50/30">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="skill-modal-chips-grid">
+          <!-- JSで動的にマウント -->
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between shrink-0 font-mono">
+        <span class="text-[10px] text-slate-400 font-extrabold tracking-wider" id="skill-modal-count-label">
+          合計 0 件の選択肢
+        </span>
+        <button onclick="closeSkillModal()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-900 border-none text-white text-xs font-bold rounded-xl cursor-pointer shadow-3xs transition-all flex items-center">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
